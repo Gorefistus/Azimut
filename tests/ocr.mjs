@@ -14,14 +14,14 @@ try {
     page.on('pageerror', (e) => errors.push(String(e)))
     await page.addInitScript(() => {
       const h = (window.handlers = {})
-      const run = {
+      const run = (window.testRun = {
         Map: 'factory',
         Mode: 'Regular',
         Side: 'pmc',
         Start: Date.now() - 96000,
         End: 0,
         Points: [],
-      }
+      })
       window.runtime = {
         EventsOn: (k, f) => {
           h[k] = f
@@ -122,6 +122,24 @@ try {
       'kills',
       'statistics',
     ])
+    await page.evaluate(() => {
+      window.handlers.ocrRaid({
+        ...window.testRun,
+        OCR: {
+          entries: [{ number: 1, faction: 'BOSS' }],
+          incomplete: true,
+          scav: 1,
+          boss: 1,
+          hits: 24,
+          ammoUsed: 33,
+          combat: { scav: 1, fatalHits: 2 },
+        },
+      })
+    })
+    await page.locator('.ocrFromStats').waitFor()
+    assert.equal(await page.locator('.ocrEntry').count(), 2)
+    assert.match(await page.locator('.combatReport summary').innerText(), /· 2$/)
+    assert.match(await page.locator('.ocrFromStats').innerText(), /Дикий|Scav/)
     await page.screenshot({ path: '.work/ocr-result-' + locale + '.png' })
     await page.locator('.report .outcome select').selectOption('Killed')
     await page.locator('.report .outcome.Killed').waitFor()
@@ -135,8 +153,24 @@ try {
       .locator('header button')
       .filter({ has: page.locator('svg.lucide-settings-2') })
       .click()
-    await page.locator('.ocrSettings select').first().selectOption('off')
+    const toggle = page.locator('.ocrSettings [role=switch]')
+    assert.equal(await toggle.getAttribute('aria-checked'), 'true')
+    await page.locator('.ocrSettings select').first().selectOption('window')
+    await page.waitForFunction(() => window.config[0] === 'window')
+    await toggle.click()
     await page.waitForFunction(() => window.config[0] === 'off')
+    assert.equal(await page.locator('.ocrSettings select').count(), 0)
+    await page.reload()
+    await page.waitForFunction(() => window.config?.[0] === 'off')
+    await page
+      .locator('header button')
+      .filter({ has: page.locator('svg.lucide-settings-2') })
+      .click()
+    assert.equal(await toggle.getAttribute('aria-checked'), 'false')
+    await toggle.click()
+    await page.waitForFunction(() => window.config[0] === 'window')
+    assert.equal(await page.locator('.ocrSettings select').first().inputValue(), 'window')
+    await page.screenshot({ path: '.work/ocr-toggle-' + locale + '.png' })
     assert.deepEqual(errors, [])
     console.log(locale, 'OCR flow passed')
     await page.close()

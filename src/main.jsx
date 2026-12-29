@@ -51,7 +51,7 @@ import {
 } from 'lucide-react'
 import { MapView, types, RoutePreview } from './map.jsx'
 import { useOCR, OCRSettings, CombatReport } from './ocr.jsx'
-import { shownExits } from './ocr.mjs'
+import { shownExits, ocrPreferences } from './ocr.mjs'
 import { raidStats } from './report.mjs'
 import { dashboard, recommendations } from './hq.mjs'
 import { Headquarters, HeatPanel } from './hq.jsx'
@@ -336,7 +336,8 @@ function App() {
   const [deadline, setDeadline] = useState(0)
   const [changingInsert, setChangingInsert] = useState(false)
   const [raid, setRaid] = useState(null)
-  const [recognition, setRecognition] = useStored('ocr-v1', { mode: 'visible', language: 'auto' })
+  const [savedRecognition, setRecognition] = useStored('ocr-v1', ocrPreferences())
+  const recognition = ocrPreferences(savedRecognition)
   const ocr = useOCR(native, runtime, recognition, (run) => {
     setReport((current) => (current?.Start === run.Start ? run : current))
     setHistory((current) =>
@@ -1514,7 +1515,7 @@ function App() {
                   : logs.State === 'ready'
                     ? t('Между рейдами', 'Between raids')
                     : t('Снимки EFT', 'EFT screenshots')}
-          {raid && native?.ConfigureOCR && recognition.mode !== 'off' && (
+          {raid && native?.ConfigureOCR && recognition.enabled && (
             <span className={'ocrBadge ' + (ocr.state === 'live' ? 'ocrLive' : '')}>
               OCR{ocr.state === 'live' ? '' : ' · Ⅱ'}
             </span>

@@ -1,4 +1,11 @@
-.ocrSettings b,
+.ocrSettings .row > svg,
+.ocrFromStats span:first-child {
+  color: var(--amber);
+}
+.ocrFromStats span:last-child {
+  color: var(--soft);
+  font-size: 13px;
+}
 .ocrSettings label,
 .ocrHeading,
 .ocrMeasures,

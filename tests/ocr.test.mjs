@@ -1,7 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { liveReader, shownExits, combatTotals } from '../src/ocr.mjs'
+import { liveReader, shownExits, combatTotals, killList, ocrPreferences } from '../src/ocr.mjs'
 import { resolveRaids, outcomeOf } from '../src/outcomes.mjs'
+
+test('explicit OCR toggle defaults on and preserves legacy off and capture preferences', () => {
+  assert.deepEqual(ocrPreferences(), { enabled: true, mode: 'visible', language: 'auto' })
+  assert.deepEqual(ocrPreferences({ mode: 'off', language: 'ru-RU' }), {
+    enabled: false,
+    mode: 'visible',
+    language: 'ru-RU',
+  })
+  const saved = { enabled: false, mode: 'window', language: 'en-US' }
+  assert.deepEqual(ocrPreferences(saved), saved)
+  assert.equal(ocrPreferences({ mode: 'visible', language: 'auto' }).enabled, true)
+})
+
+test('Factory report reconciles one missing Scav, then replaces it with the late row', () => {
+  const boss = { number: 1, faction: 'BOSS' }
+  const data = {
+    entries: [boss],
+    scav: 1,
+    boss: 1,
+    pmc: 0,
+    incomplete: true,
+    combat: { scav: 1, hits: 24, fatalHits: 2 },
+  }
+  const list = killList(data)
+  assert.deepEqual(list, { entries: [boss], missing: [{ key: 'scav', count: 1 }], total: 2 })
+  assert.equal(data.entries.length, 1)
+  const late = killList({ ...data, entries: [boss, { number: 2, faction: 'SCAV', weapon: 'MPX' }] })
+  assert.equal(late.total, 2)
+  assert.deepEqual(late.missing, [])
+  assert.equal(late.entries[1].weapon, 'MPX')
+})
+
+test('only explicit faction counts add rows and BEAR and USEC share the PMC count', () => {
+  assert.deepEqual(killList({ scav: 2, combat: { scav: 2, pmc: 1 } }).missing, [
+    { key: 'pmc', count: 1 },
+    { key: 'scav', count: 2 },
+  ])
+  assert.equal(killList({ headshots: 1, fatalHits: 2, hits: 24 }).total, 0)
+  const entries = [
+    { number: 1, faction: 'BEAR' },
+    { number: 2, faction: 'USEC' },
+  ]
+  assert.equal(killList({ entries, combat: { pmc: 2 } }).total, 2)
+  assert.equal(killList({ entries, combat: { pmc: 3 } }).total, 3)
+  assert.equal(killList({ entries, combat: { pmc: 1 } }).total, 2)
+  assert.equal(killList({ scav: 0, noKills: true }).total, 0)
+})
 
 const screen = (...rows) => ({
   width: 1200,

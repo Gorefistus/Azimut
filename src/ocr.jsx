@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
-import { ScanLine, Crosshair } from 'lucide-react'
+import { ScanLine, Crosshair, Check } from 'lucide-react'
 import { t, locale } from './i18n.mjs'
-import { liveReader, combatTotals } from './ocr.mjs'
+import { liveReader, combatTotals, killList } from './ocr.mjs'
 import './ocr.css'
 
 const descriptions = {
@@ -25,7 +25,8 @@ const descriptions = {
 export function useOCR(app, runtime, preferences, onRaid) {
   const [snapshot, setSnapshot] = useState(null)
   const [state, setState] = useState('idle')
-  const { mode, language } = preferences
+  const { language } = preferences
+  const mode = preferences.enabled ? preferences.mode : 'off'
   useEffect(() => {
     if (!app?.ConfigureOCR) return
     const read = liveReader()
@@ -64,23 +65,31 @@ export function useOCR(app, runtime, preferences, onRaid) {
 export function OCRSettings({ value, change, status }) {
   return (
     <section className="ocrSettings">
-      <b>
+      <button
+        type="button"
+        className="row"
+        role="switch"
+        aria-checked={value.enabled}
+        onClick={() => change({ ...value, enabled: !value.enabled })}
+      >
         <ScanLine size={16} /> {t('Распознавание EFT', 'EFT recognition')} · OCR
-      </b>
-      <label>
-        {t('Захват', 'Capture')}
-        <select value={value.mode} onChange={(e) => change({ ...value, mode: e.target.value })}>
-          <option value="visible">
-            {t('Без рамки · игра в фокусе', 'Borderless · EFT focused')}
-          </option>
-          <option value="window">
-            {t('В фоне · с рамкой Windows', 'Background · Windows border')}
-          </option>
-          <option value="off">{t('Выключено', 'Off')}</option>
-        </select>
-      </label>
-      {value.mode !== 'off' && (
+        <i className={value.enabled ? 'checked' : ''}>
+          {value.enabled && <Check size={14} strokeWidth={3} />}
+        </i>
+      </button>
+      {value.enabled && (
         <>
+          <label>
+            {t('Захват', 'Capture')}
+            <select value={value.mode} onChange={(e) => change({ ...value, mode: e.target.value })}>
+              <option value="visible">
+                {t('Без рамки · игра в фокусе', 'Borderless · EFT focused')}
+              </option>
+              <option value="window">
+                {t('В фоне · с рамкой Windows', 'Background · Windows border')}
+              </option>
+            </select>
+          </label>
           <label>
             {t('Язык EFT', 'EFT language')}
             <select
@@ -145,19 +154,23 @@ function Measures({ data }) {
 export function CombatReport({ data }) {
   if (!data || (!Object.keys(fields).some((key) => data[key] != null) && !data.entries?.length))
     return null
-  const entries = data.entries || []
+  const { entries, missing, total } = killList(data)
   return (
     <section className="combatReport">
       <div className="ocrHeading">
         <Crosshair size={16} />
         {t('Бой', 'Combat')} · OCR
-        {data.incomplete && <small>{t('Список неполный', 'Partial list')}</small>}
+        {missing.length > 0 ? (
+          <small>{t('Часть убийств из статистики', 'Includes kills from statistics')}</small>
+        ) : (
+          data.incomplete && <small>{t('Список неполный', 'Partial list')}</small>
+        )}
       </div>
       <Measures data={data} />
-      {!!entries.length && (
+      {!!total && (
         <details>
           <summary>
-            {t('Список убийств', 'Kill list')} · {entries.length}
+            {t('Список убийств', 'Kill list')} · {total}
           </summary>
           {entries.map((e) => (
             <div key={e.number} className="ocrEntry">
@@ -170,6 +183,21 @@ export function CombatReport({ data }) {
                     : e.faction}
               </b>
               <span>{e.weapon || '—'}</span>
+            </div>
+          ))}
+          {missing.map(({ key, count }) => (
+            <div className="ocrEntry ocrFromStats" key={key}>
+              <span>×{count}</span>
+              <b>
+                {count === 1 && key === 'scav'
+                  ? t('Дикий', 'Scav')
+                  : count === 1 && key === 'boss'
+                    ? t('Босс', 'Boss')
+                    : count === 1 && key === 'pmc'
+                      ? t('ЧВК', 'PMC')
+                      : fields[key]}
+              </b>
+              <span>{t('Из боевой статистики', 'From combat statistics')}</span>
             </div>
           ))}
         </details>
