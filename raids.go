@@ -1,0 +1,699 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"golang.org/x/sys/windows/registry"
+)
+
+func findLogs() string {
+	const uninstall = `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\`
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		for _, id := range []string{"EscapeFromTarkov", "Steam App 3932890"} {
+			for _, bits := range []uint32{registry.WOW64_64KEY, registry.WOW64_32KEY} {
+				k, err := registry.OpenKey(root, uninstall+id, registry.QUERY_VALUE|bits)
+				if err != nil {
+					continue
+				}
+				path, _, err := k.GetStringValue("InstallLocation")
+				k.Close()
+				if err != nil || !filepath.IsAbs(path) {
+					continue
+				}
+				for _, sub := range []string{"Logs", `build\Logs`} {
+					p := filepath.Join(path, sub)
+					if info, err := os.Stat(p); err == nil && info.IsDir() {
+						return p
+					}
+				}
+			}
+		}
+	}
+	return `C:\Battlestate Games\EFT\Logs`
+}
+
+var locations = map[string]string{
+	"laboratorydark": "the-lab", "infectedlab": "the-lab",
+	"bigmap": "customs", "customs": "customs", "woods": "woods", "forest": "woods",
+	"factory4day": "factory", "factory4night": "factory", "factoryday": "factory", "factorynight": "factory", "factory": "factory",
+	"sandbox": "ground-zero", "sandboxhigh": "ground-zero", "sandboxsl": "ground-zero", "sandboxstart": "ground-zero", "groundzero": "ground-zero",
+	"city": "streets-of-tarkov", "tarkovstreets": "streets-of-tarkov", "streetsoftarkov": "streets-of-tarkov",
+	"shoppingmall": "interchange", "interchange": "interchange", "rezervbase": "reserve", "reserve": "reserve",
+	"shoreline": "shoreline", "lighthouse": "lighthouse", "terminal": "terminal", "laboratory": "the-lab", "labs": "the-lab", "lab": "the-lab", "thelab": "the-lab",
+	"labyrinth": "the-labyrinth", "thelabyrinth": "the-labyrinth", "icebreaker": "icebreaker", "icebreakerbig": "icebreaker",
+}
+var appFile = regexp.MustCompile(`(?i)(^| )application(?:_\d+)?\.log$`)
+var profileField = regexp.MustCompile(`(?i)\bProfileId:\s*([0-9a-f]{24})\b`)
+var sceneID = regexp.MustCompile(`(?i)(?:rcid:|Location:|maps/)\s*([\w-]+)`)
+
+func location(s string) string {
+	ids := sceneID.FindAllStringSubmatch(s, -1)
+	for i := len(ids) - 1; i >= 0; i-- {
+		id := strings.TrimSuffix(strings.ToLower(ids[i][1]), "_preset")
+		if k := locations[strings.NewReplacer("_", "", "-", "").Replace(id)]; k != "" {
+			return k
+		}
+	}
+	return "unknown"
+}
+
+type Fix struct {
+	Position
+	At int64
+}
+type screenshot struct {
+	Fix
+	name string
+}
+type Raid struct {
+	EstimatedEnd bool `json:",omitempty"`
+	Map          string
+	Mode         string
+	Side         string `json:",omitempty"`
+	Outcome      string `json:",omitempty"`
+	lobbySince   int64
+	inputStopped bool
+	Start        int64
+	End          int64
+	Points       []Fix
+}
+type journal struct {
+	pending          string
+	raids            []*Raid
+	modes            []modeChange
+	seasonSelections []int64
+	mainProfile      string
+	pendingSide      string
+	lobbySince       int64
+	settings         []raidSetting
+	sessionStart     int
+}
+
+type raidSetting struct {
+	at             int64
+	location, side string
+}
+
+func profileID(msg string) string {
+	if m := profileField.FindStringSubmatch(msg); m != nil {
+		return strings.ToLower(strings.Clone(m[1]))
+	}
+	return ""
+}
+
+// Group settings can arrive in an earlier poll than GameStarted. Never
+// use an older lobby or another map as evidence for the player's role.
+func (j *journal) applySettings() {
+	for _, r := range j.raids[j.sessionStart:] {
+		if r.Side != "" {
+			continue
+		}
+		for i := len(j.settings) - 1; i >= 0; i-- {
+			s := j.settings[i]
+			if s.at > r.Start {
+				continue
+			}
+			if s.at >= r.lobbySince && r.Start-s.at < 15*60*1000 && s.location == r.Map && r.Map != "unknown" && j.modeAt(s.at) == r.Mode {
+				r.Side = s.side
+			}
+			break
+		}
+	}
+}
+
+func (j *journal) active() *Raid {
+	if len(j.raids) > 0 {
+		r := j.raids[len(j.raids)-1]
+		if r.End == 0 {
+			return r
+		}
+	}
+	return nil
+}
+func (j *journal) finish(at int64) {
+	if r := j.active(); r != nil {
+		r.End = at
+	}
+	j.pending = ""
+	j.pendingSide = ""
+	j.lobbySince = at
+}
+
+func (j *journal) line(s string) {
+	s = strings.TrimPrefix(s, "\ufeff")
+	_, msg, ok := strings.Cut(s, "|application|")
+	if !ok || len(s) < 19 {
+		return
+	}
+	key, _, _ := strings.Cut(msg, ":")
+	key, _, _ = strings.Cut(key, " ")
+	switch key {
+	case "GC", "Session", "scene", "TRACE-NetworkGameCreate", "GameStarted", "PrepareSelectedProfileLocally", "CompleteSelectedProfile", "SelectProfile", "SelectedProfile", "GameStopped", "GameEnded", "GameStopping":
+	default:
+		return
+	}
+	ts, _, _ := strings.Cut(s, "|")
+	tm, err := time.ParseInLocation("2006-01-02 15:04:05", ts, time.Local)
+	if err != nil {
+		return
+	}
+	at := tm.UnixMilli()
+	switch key {
+	case "GC":
+		// In the local logs this precedes the menu marker by several
+		// seconds. Stop input conservatively without closing the route.
+		if r := j.active(); r != nil && msg == "GC mode switched to Enabled" {
+			r.inputStopped = true
+		}
+	case "Session":
+		if mode, ok := strings.CutPrefix(msg, "Session mode: "); ok {
+			switch mode {
+			case "Regular", "Pve", "PvpSeason":
+			default:
+				mode = ""
+			}
+			if j.modeAt(at) != mode {
+				j.finish(at)
+				j.mainProfile = ""
+			}
+			j.modes = append(j.modes, modeChange{at, mode})
+		}
+	case "scene", "TRACE-NetworkGameCreate":
+		if strings.HasPrefix(msg, "TRACE-NetworkGameCreate profileStatus") {
+			// Compare only this client's selected and raid profiles. IDs
+			// are local to the session and never enter the stored route.
+			j.pendingSide = ""
+			if id := profileID(msg); id != "" && j.mainProfile != "" {
+				if id == j.mainProfile {
+					j.pendingSide = "pmc"
+				} else {
+					j.pendingSide = "scav"
+				}
+			}
+		}
+		if !strings.HasPrefix(msg, "scene preset path:") && !strings.Contains(msg, "Location:") {
+			return
+		}
+		if r := j.active(); r != nil {
+			r.inputStopped = true
+		}
+		k := location(msg)
+		if k != "unknown" || j.pending == "" {
+			j.pending = k
+		}
+	case "GameStarted":
+		if j.pending == "" && j.active() != nil {
+			return
+		}
+		mapID := j.pending
+		if mapID == "" {
+			mapID = "unknown"
+		}
+		run := &Raid{Map: mapID, Start: at, Mode: j.modeAt(at), Side: j.pendingSide, lobbySince: j.lobbySince}
+		j.finish(at)
+		j.raids = append(j.raids, run)
+	default:
+		if strings.Contains(key, "Profile") {
+			if key == "CompleteSelectedProfile" && j.modeAt(at) == "PvpSeason" {
+				j.seasonSelections = append(j.seasonSelections, at)
+			}
+			if id := profileID(msg); id != "" {
+				j.mainProfile = id
+			}
+		}
+		j.finish(at)
+	}
+}
+
+// Read only complete application log lines. The client can leave a line
+// partially written and Windows may cache the reported length of an open log.
+func readLines(path string, offset int64, consume func(string)) (int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return offset, err
+	}
+	defer f.Close()
+	end, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return offset, err
+	}
+	if end < offset {
+		offset = 0
+	}
+	if end == offset {
+		return offset, nil
+	}
+	if _, err = f.Seek(offset, io.SeekStart); err != nil {
+		return offset, err
+	}
+	reader := bufio.NewReader(f)
+	for {
+		s, err := reader.ReadString('\n')
+		if errors.Is(err, io.EOF) {
+			return offset, nil
+		}
+		if err != nil {
+			return offset, err
+		}
+		offset += int64(len(s))
+		consume(strings.TrimRight(s, "\r\n"))
+	}
+}
+
+func logFiles(dir string, pattern *regexp.Regexp) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, e := range entries {
+		if !e.IsDir() && pattern.MatchString(e.Name()) {
+			files = append(files, filepath.Join(dir, e.Name()))
+		}
+	}
+	return files, nil
+}
+
+func sessions(root string) ([]string, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() && strings.HasPrefix(strings.ToLower(e.Name()), "log_") {
+			dirs = append(dirs, filepath.Join(root, e.Name()))
+		}
+	}
+	if len(dirs) == 0 {
+		dirs = append(dirs, root)
+	}
+	return dirs, nil
+}
+
+type tracker struct {
+	seasonStart       int64
+	seasonOffsets     map[string]int64
+	seasonCreated     int64
+	autoEnabled       func() bool
+	pressInsert       func(context.Context, string, int64, func() bool) insertResult
+	currentSession    bool
+	resultOffsets     map[string]int64
+	resultError       bool
+	push              map[string]*notificationReader
+	mode              string
+	questError        bool
+	dir, shots, store string
+	lastDir, lastFile string
+	offset            int64
+	log               journal
+	history           map[int64]*Raid
+	emit              func(string, any)
+	state             string
+	savedErr          error
+	cleanup           func() bool
+}
+type LogStatus struct{ Folder, State string }
+
+func (t *tracker) status(s string) {
+	if t.state != s {
+		t.state = s
+		t.emit("logs", LogStatus{t.dir, s})
+	}
+}
+
+func (t *tracker) load() {
+	t.history = make(map[int64]*Raid)
+	data, err := os.ReadFile(t.store)
+	if os.IsNotExist(err) {
+		return
+	}
+	var past []*Raid
+	if err != nil || json.Unmarshal(data, &past) != nil {
+		t.savedErr = errors.New("Не удалось прочитать архив. Запись отключена, исходный файл сохранён.")
+		t.emit("invalid", t.savedErr.Error())
+		return
+	}
+	for _, r := range past {
+		if r != nil && len(r.Points) > 0 {
+			t.history[r.Start] = r
+		}
+	}
+}
+
+// Send log-only raids separately so a screenshot never has to republish
+// the whole session log and the archive only contains playable routes.
+func (t *tracker) publishLogRaids() {
+	var untracked []*Raid
+	for _, r := range t.log.raids {
+		if r.End > r.Start && !r.EstimatedEnd && len(r.Points) == 0 {
+			untracked = append(untracked, r)
+		}
+	}
+	t.emit("logRaids", untracked)
+}
+
+func (t *tracker) publish() bool {
+	var history []*Raid
+	active := t.log.active()
+	for _, r := range t.history {
+		if active == nil || r.Start != active.Start {
+			history = append(history, r)
+		}
+	}
+	sort.Slice(history, func(i, j int) bool { return history[i].Start > history[j].Start })
+	t.emit("history", history)
+	if t.savedErr != nil {
+		return false
+	}
+	saved := history
+	if active != nil && len(active.Points) > 0 {
+		saved = append(saved, active)
+	}
+	if len(saved) == 0 {
+		return false
+	}
+	data, err := json.Marshal(saved)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(t.store), 0700)
+	}
+	if err == nil {
+		err = os.WriteFile(t.store+".tmp", data, 0600)
+	}
+	if err == nil {
+		err = os.Rename(t.store+".tmp", t.store)
+	}
+	if err != nil {
+		t.emit("invalid", "Не удалось записать историю рейдов на диск")
+	}
+	return err == nil
+}
+
+func addFix(r *Raid, fix Fix) {
+	for _, existing := range r.Points {
+		// The create event can precede the final timestamp by a few ms.
+		if delta := existing.At - fix.At; delta > -1000 && delta < 1000 && existing.Position == fix.Position {
+			return
+		}
+	}
+	r.Points = append(r.Points, fix)
+}
+
+// Rebuild past routes from screenshot timestamps and raid intervals, even
+// if Azimut was closed. Never attribute a menu screenshot to the next raid.
+func (t *tracker) restore() {
+	runs := t.log.raids
+	if len(runs) == 0 {
+		return
+	}
+	for _, r := range runs {
+		if prev := t.history[r.Start]; prev != nil {
+			r.Points = prev.Points
+			if r.Side == "" {
+				r.Side = prev.Side
+			}
+			if r.Outcome == "" {
+				r.Outcome = prev.Outcome
+			}
+		}
+	}
+	files, _ := os.ReadDir(t.shots)
+	for _, file := range files {
+		if file.IsDir() {
+			continue
+		}
+		p, err := parsePosition(file.Name())
+		if err != nil {
+			continue
+		}
+		info, err := file.Info()
+		if err != nil {
+			continue
+		}
+		at := info.ModTime().UnixMilli()
+		i := sort.Search(len(runs), func(i int) bool { return runs[i].Start > at }) - 1
+		if i < 0 {
+			continue
+		}
+		r := runs[i]
+		if r.Map == "unknown" || at-r.Start > maxRaidMS || r.End != 0 && at >= r.End {
+			continue
+		}
+		addFix(r, Fix{p, at})
+	}
+	for _, r := range runs {
+		if len(r.Points) > 0 {
+			sort.SliceStable(r.Points, func(i, j int) bool { return r.Points[i].At < r.Points[j].At })
+			t.history[r.Start] = r
+		}
+	}
+}
+
+const maxRaidMS = int64(3 * time.Hour / time.Millisecond)
+
+func (t *tracker) poll(now int64) error {
+	t.currentSession = false
+	dirs, err := sessions(t.dir)
+	if err != nil {
+		return err
+	}
+	initial := t.lastFile == ""
+	previousSeason := t.seasonStart
+	before := t.log.active()
+	beforeSide := ""
+	if before != nil {
+		beforeSide = before.Side
+	}
+	var changes []questChange
+	questError := false
+	resultsChanged, resultError := false, false
+	if !initial {
+		dirs = dirs[len(dirs)-1:]
+	}
+	for _, dir := range dirs {
+		files, err := logFiles(dir, appFile)
+		if err != nil {
+			return err
+		}
+		t.currentSession = false
+		for _, path := range files {
+			if path < t.lastFile && dir == t.lastDir {
+				continue
+			}
+			if dir != t.lastDir {
+				if r := t.log.active(); r != nil {
+					// A crash can leave a session without a closing marker.
+					r.EstimatedEnd = true
+					r.End = r.Start + maxRaidMS
+					if tm, e := time.ParseInLocation("2006.01.02_15-04-05", first19(strings.TrimPrefix(filepath.Base(dir), "log_")), time.Local); e == nil && tm.UnixMilli() > r.Start && tm.UnixMilli() < r.End {
+						r.End = tm.UnixMilli()
+					}
+				}
+				t.log = journal{raids: t.log.raids, sessionStart: len(t.log.raids)}
+				t.push = make(map[string]*notificationReader)
+				t.seasonOffsets = make(map[string]int64)
+				t.seasonCreated = 0
+				t.resultOffsets = make(map[string]int64)
+				t.lastDir = dir
+			}
+			if path != t.lastFile {
+				t.offset = 0
+			}
+			offset, err := readLines(path, t.offset, t.log.line)
+			if err != nil {
+				return err
+			}
+			t.lastFile = path
+			t.offset = offset
+			t.currentSession = true
+		}
+		if dir == t.lastDir && len(t.log.modes) > 0 {
+			if err := t.readSeason(dir); err != nil {
+				questError = true
+			}
+			if err := t.readNotifications(dir, &changes); err != nil {
+				questError = true
+			}
+			t.log.applySettings()
+		}
+		if dir == t.lastDir && len(t.log.raids) > t.log.sessionStart {
+			changed, err := t.readOutcomes(dir)
+			resultsChanged = resultsChanged || changed
+			resultError = resultError || err != nil
+		}
+	}
+	if resultError && !t.resultError {
+		t.emit("invalid", "Не удалось прочитать результаты рейдов из журнала EFT")
+	}
+	t.resultError = resultError
+	if questError && !t.questError {
+		t.emit("invalid", "Не удалось прочитать уведомления о заданиях EFT")
+	}
+	t.questError = questError
+	if mode := t.log.modeAt(now); mode != t.mode || initial && mode != "" {
+		t.mode = mode
+		t.emit("mode", mode)
+	}
+	if previousSeason < t.seasonStart {
+		t.emit("seasonStart", t.seasonStart)
+	}
+	if t.seasonStart > 0 {
+		current := changes[:0]
+		for _, change := range changes {
+			if change.Mode != "PvpSeason" || change.At >= t.seasonStart {
+				current = append(current, change)
+			}
+		}
+		changes = current
+	}
+	if len(changes) > 0 {
+		t.emit("quests", changes)
+	}
+	if t.lastFile == "" {
+		t.status("waiting")
+		return nil
+	}
+	if r := t.log.active(); r != nil && now-r.Start > maxRaidMS {
+		r.EstimatedEnd = true
+		t.log.finish(r.Start + maxRaidMS)
+	}
+	t.status("ready")
+	if initial {
+		t.restore()
+	}
+	current := t.log.active()
+	if initial || resultsChanged || before != current {
+		t.publishLogRaids()
+	}
+	if initial || before != current {
+		if current != nil {
+			t.emit("raid", current)
+		} else if before != nil {
+			t.emit("raidEnd", before)
+		}
+		t.publish()
+	} else if current != nil && current.Side != beforeSide {
+		t.emit("raidSide", current.Side)
+		t.publish()
+	} else if resultsChanged {
+		t.publish()
+	}
+	return nil
+}
+func first19(s string) string {
+	if len(s) > 19 {
+		return s[:19]
+	}
+	return s
+}
+
+func (t *tracker) tick() {
+	if err := t.poll(time.Now().UnixMilli()); err != nil {
+		if os.IsNotExist(err) {
+			t.status("missing")
+		} else {
+			t.status("error")
+		}
+	}
+}
+
+func (t *tracker) run(ctx context.Context) {
+	t.load()
+	t.tick()
+	if t.log.active() == nil {
+		t.emit("idle", nil)
+	}
+	if t.lastFile == "" {
+		t.publishLogRaids()
+		t.publish()
+	}
+	type event struct {
+		key   string
+		value any
+	}
+	queue := make(chan event, 32)
+	go watch(ctx, t.shots, func(k string, v any) {
+		select {
+		case queue <- event{k, v}:
+		case <-ctx.Done():
+		}
+	})
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	var plan insertSchedule
+	var wake <-chan time.Time
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
+	watching := false
+	t.emit("nextInsert", int64(0))
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			t.tick()
+		case <-wake:
+			// Re-read the end markers immediately before dispatch.
+			t.tick()
+		case e := <-queue:
+			if e.key != "shot" {
+				t.emit(e.key, e.value)
+				if e.key != "status" {
+					continue
+				}
+				watching = e.value.(Status).State == "ready"
+				if watching && t.autoEnabled != nil && t.autoEnabled() {
+					t.tick()
+				}
+				break
+			}
+			t.tick()
+			shot := e.value.(screenshot)
+			fix := shot.Fix
+			saved := false
+			if r := t.log.active(); r != nil {
+				if fix.At < r.Start {
+					continue
+				}
+				if r.Map == "unknown" {
+					t.emit("invalid", "Неизвестная локация в логе EFT")
+					continue
+				}
+				addFix(r, fix)
+				t.history[r.Start] = r
+				saved = t.publish()
+			} else if t.state == "ready" {
+				continue
+			}
+			t.emit("shot", fix.Position)
+			if saved && t.cleanup != nil && t.cleanup() {
+				t.recycleShot(ctx, shot)
+			}
+			// A delayed file operation must not dispatch input before
+			// the next log check.
+			continue
+		}
+		if plan.update(ctx, t, watching, time.Now()) {
+			timer.Stop()
+			wake = nil
+			var deadline int64
+			if !plan.next.IsZero() {
+				deadline = plan.next.UnixMilli()
+				timer.Reset(time.Until(plan.next))
+				wake = timer.C
+			}
+			t.emit("nextInsert", deadline)
+		}
+	}
+}

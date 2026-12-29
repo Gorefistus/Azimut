@@ -1,0 +1,302 @@
+.questPanel.surface {
+  width: 428px;
+}
+.questPanel > .panelTitle,
+.questPanel > input,
+.questPanel > .questTabs,
+.questPanel > .kitTabs,
+.questPanel > .kitMap,
+.questPanel > p,
+.questPanel > .seasonDate,
+.questPanel > .kitInfo,
+.questPanel > .kappaSummary {
+  flex-shrink: 0;
+}
+.questPanel > .questRows {
+  min-height: 60px;
+  overscroll-behavior: contain;
+}
+.kitTabs,
+.kitOptions,
+.kitInfo,
+.kitMap,
+.kappaSummary > div,
+.kitCount,
+.keyPlaces,
+.questAlert,
+.kitRow {
+  display: flex;
+  align-items: center;
+}
+.kitTabs {
+  gap: 2px;
+  border-bottom: 1px solid var(--edge);
+  margin: 0 0 12px;
+}
+.kitTabs button,
+.kitOptions button,
+.kitInfo button {
+  padding: 0 7px;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 5px;
+  color: var(--soft);
+  border-radius: 0;
+  min-height: 33px;
+}
+.kitTabs button {
+  flex: 1;
+  padding-bottom: 5px;
+  border-bottom: 2px solid transparent;
+}
+.kitTabs button[aria-pressed='true'],
+.kitOptions button[aria-pressed='true'],
+.kitInfo button[aria-pressed='true'] {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+.kappaSummary > div,
+.kitMap,
+.kitInfo {
+  justify-content: space-between;
+}
+.kappaSummary b,
+.kitTick,
+.questAlert > svg,
+.questAlert b,
+.kappaBadge {
+  color: var(--amber);
+}
+.kappaSummary progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  margin: 9px 0;
+}
+.kappaSummary progress::-webkit-progress-bar {
+  background: #364244;
+  border-radius: 4px;
+}
+.kappaSummary progress::-webkit-progress-value {
+  background: #6ce3b9;
+  border-radius: 4px;
+}
+.kappaSummary small,
+.kitInfo,
+.kitRow small,
+.kitMap {
+  font-size: 12px;
+  color: var(--soft);
+}
+.kitOptions {
+  margin: 10px 0 8px;
+  padding: 3px;
+  background: #101718;
+  border-radius: 8px;
+  gap: 4px;
+}
+.kitOptions button {
+  border-radius: 6px;
+  min-height: 29px;
+  flex: auto;
+}
+.kitOptions button[aria-pressed='true'],
+.kitInfo button[aria-pressed='true'] {
+  background: #403729;
+}
+.kitMap {
+  gap: 10px;
+  margin-bottom: 9px;
+  font-size: 13px;
+}
+.kitMap select {
+  background: #202a2c;
+  min-height: 32px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+  color: var(--amber);
+  font: 600 13px 'Segoe UI';
+  cursor: pointer;
+}
+.settings .kitMap {
+  margin: 8px 0 0;
+}
+.kitInfo {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.kitInfo button {
+  min-height: 26px;
+  border-radius: 6px;
+}
+.kitRow {
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+  align-items: flex-start;
+}
+.kitRow strong {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.kitRow > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.kitRow small {
+  display: block;
+  line-height: 1.45;
+  margin-top: 3px;
+}
+.kitRow small:empty {
+  display: none;
+}
+.kitRow.packed strong {
+  color: #77dabb;
+}
+.kitRow small em {
+  display: inline-block;
+  font-style: normal;
+  color: var(--amber);
+  margin: 2px 6px 0 0;
+}
+.kitTick {
+  padding: 0;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  border: 1px solid #6f7a7b;
+  border-radius: 5px;
+  margin-top: 2px;
+}
+.kitTick[aria-checked='true'],
+.kitTick[aria-checked='true']:hover:not(:disabled) {
+  background: #79e0b8;
+  color: #152421;
+  border-color: #79e0b8;
+}
+.kitCount {
+  gap: 5px;
+  color: var(--soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-height: 21px;
+}
+.kitAlternatives summary {
+  cursor: pointer;
+  color: #8dd9c2;
+  font-size: 12px;
+  margin: 5px 0;
+}
+.kitAlternatives small {
+  padding-left: 12px;
+  border-left: 1px solid var(--edge);
+}
+.kitCount button,
+.keyPlaces button {
+  background: #2c3638;
+  color: var(--amber);
+  min-height: 23px;
+  padding: 0 5px;
+  gap: 4px;
+}
+.keyPlaces {
+  gap: 5px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+.keyPlaces button {
+  font-size: 12px;
+}
+.questAlert {
+  position: absolute;
+  z-index: 2;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 14px;
+  gap: 12px;
+  align-items: flex-start;
+  border-color: #b69053;
+  max-width: 40vw;
+}
+.questAlert > div {
+  min-width: 0;
+  flex: 1;
+}
+.questAlert button {
+  min-height: 24px;
+  padding: 1px 3px;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+}
+.questAlert > div button {
+  display: flex;
+  width: 100%;
+}
+.questAlert strong {
+  color: var(--amber);
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+}
+.questAlert span {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.questAlert span small {
+  display: block;
+  color: #c3cece;
+  margin-top: 3px;
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.35;
+  max-width: 295px;
+}
+.questAlert b {
+  white-space: nowrap;
+}
+.questAlert > button {
+  color: var(--soft);
+}
+@media (max-height: 650px) {
+  .questPanel.surface {
+    padding: 10px 15px;
+  }
+  .questPanel > .panelTitle {
+    margin-bottom: 5px;
+  }
+  .questPanel > .seasonDate {
+    margin: 0 0 4px;
+  }
+  .questPanel > .kitTabs,
+  .questPanel > .kitMap {
+    margin-bottom: 5px;
+  }
+  .questPanel > p {
+    margin: 5px 0 0;
+    font-size: 11px;
+  }
+  .questPanel > .questTabs {
+    margin-top: 4px;
+  }
+  .kitOptions {
+    margin: 4px 0;
+  }
+  .questPanel .kappaSummary progress {
+    margin: 5px 0;
+  }
+  .kitOptions button,
+  .kitTabs button {
+    min-height: 26px;
+  }
+}

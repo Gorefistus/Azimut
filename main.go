@@ -1,0 +1,305 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/fsnotify/fsnotify"
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"golang.org/x/sys/windows/registry"
+)
+
+//go:embed all:dist
+var assets embed.FS
+
+type App struct {
+	ctx        context.Context
+	mu         sync.Mutex
+	stop       context.CancelFunc
+	done       chan struct{}
+	config     string
+	folder     string
+	logs       string
+	recycle    atomic.Bool
+	autoInsert atomic.Bool
+}
+type Status struct {
+	Folder string
+	State  string
+}
+
+func documents() string {
+	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders`, registry.QUERY_VALUE)
+	if err == nil {
+		defer key.Close()
+		if val, _, err := key.GetStringValue("Personal"); err == nil {
+			if path, err := registry.ExpandString(val); err == nil && path != "" {
+				return path
+			}
+		}
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Documents")
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	dir, _ := os.UserConfigDir()
+	a.config = filepath.Join(dir, "AzimutCustoms", "folder.txt")
+	a.recycle.Store(readCleanup(a.config))
+	auto, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "auto-insert.txt"))
+	a.autoInsert.Store(err == nil && string(auto) == "on")
+	a.folder = filepath.Join(documents(), "Escape from Tarkov", "Screenshots")
+	a.logs = findLogs()
+	if s, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "logs.txt")); err == nil && filepath.IsAbs(string(s)) {
+		a.logs = string(s)
+	}
+	if s, err := os.ReadFile(a.config); err == nil && filepath.IsAbs(string(s)) {
+		a.folder = string(s)
+	}
+}
+
+func (a *App) Parse(name string) (Position, error) { return parsePosition(name) }
+
+func readCleanup(config string) bool {
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(config), "cleanup.txt"))
+	return os.IsNotExist(err) || err == nil && string(data) == "on"
+}
+
+func (a *App) SetCleanup(enabled bool) error {
+	return a.setPreference("cleanup.txt", &a.recycle, enabled)
+}
+
+func (a *App) SetAutoInsert(enabled bool) error {
+	return a.setPreference("auto-insert.txt", &a.autoInsert, enabled)
+}
+
+func (a *App) setPreference(file string, flag *atomic.Bool, enabled bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	dir := filepath.Dir(a.config)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	value := "off"
+	if enabled {
+		value = "on"
+	}
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(value), 0600); err != nil {
+		return err
+	}
+	flag.Store(enabled)
+	return nil
+}
+
+func (a *App) ChooseFolder() error {
+	return a.pick(false)
+}
+
+func (a *App) ChooseLogs() error { return a.pick(true) }
+
+func (a *App) pick(logs bool) error {
+	title := "Папка снимков Escape from Tarkov"
+	if logs {
+		title = "Папка Logs в каталоге Escape from Tarkov"
+	}
+	path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
+	if err != nil || path == "" {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err = os.MkdirAll(filepath.Dir(a.config), 0700); err != nil {
+		return err
+	}
+	config := a.config
+	if logs {
+		config = filepath.Join(filepath.Dir(config), "logs.txt")
+	}
+	if err = os.WriteFile(config, []byte(path), 0600); err != nil {
+		return err
+	}
+	if logs {
+		a.logs = path
+	} else {
+		a.folder = path
+	}
+	a.restart()
+	return nil
+}
+
+func (a *App) Start() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.restart()
+}
+
+func (a *App) restart() {
+	if a.stop != nil {
+		a.stop()
+		<-a.done
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.stop = cancel
+	done := make(chan struct{})
+	a.done = done
+	runtime.EventsEmit(a.ctx, "cleanup", a.recycle.Load())
+	runtime.EventsEmit(a.ctx, "autoInsert", a.autoInsert.Load())
+	t := &tracker{dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.recycle.Load,
+		autoEnabled: a.autoInsert.Load, pressInsert: sendGameInsert,
+		emit: func(key string, value any) {
+			if ctx.Err() == nil {
+				runtime.EventsEmit(a.ctx, key, value)
+			}
+		}}
+	go func() { defer close(done); t.run(ctx) }()
+}
+
+// Watch new PNG names only. The tracker handles log parsing and recovery.
+func watch(ctx context.Context, dir string, emit func(string, any)) {
+	last := ""
+	var missingSince time.Time
+	for ctx.Err() == nil {
+		attempt := time.Now()
+		status := func(state string) {
+			if state != last {
+				emit("status", Status{dir, state})
+				last = state
+			}
+		}
+		w, err := fsnotify.NewWatcher()
+		if err == nil {
+			err = w.Add(dir)
+		}
+		if err != nil {
+			if w != nil {
+				w.Close()
+			}
+			if os.IsNotExist(err) {
+				if missingSince.IsZero() {
+					missingSince = attempt
+				}
+				status("missing")
+			} else {
+				status("error")
+			}
+		} else {
+			// EFT may create both Screenshots and its first PNG between retries.
+			// Only recover a new file from that gap, never an old raid on startup.
+			recovered := ""
+			if !missingSince.IsZero() {
+				recovered = recoverFirstShot(dir, missingSince, emit)
+				missingSince = time.Time{}
+			}
+			status("ready")
+			consume(ctx, w, dir, recovered, emit)
+			w.Close()
+			if ctx.Err() != nil {
+				return
+			}
+			status("error")
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func recoverFirstShot(dir string, since time.Time, emit func(string, any)) string {
+	entries, _ := os.ReadDir(dir)
+	var latest string
+	var fix Position
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		p, err := parsePosition(entry.Name())
+		if err != nil {
+			continue
+		}
+		info, err := entry.Info()
+		if err == nil && !info.ModTime().Before(since) {
+			latest, fix, since = entry.Name(), p, info.ModTime()
+		}
+	}
+	if latest != "" {
+		emit("shot", screenshot{Fix{fix, since.UnixMilli()}, latest})
+	}
+	return latest
+}
+
+func consume(ctx context.Context, w *fsnotify.Watcher, dir string, recovered string, emit func(string, any)) {
+	check := time.NewTicker(4 * time.Second)
+	defer check.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.Errors:
+			return
+		case <-check.C:
+			if _, err := os.Stat(dir); err != nil {
+				return
+			}
+		case event, ok := <-w.Events:
+			if !ok {
+				return
+			}
+			if !event.Has(fsnotify.Create) || !strings.EqualFold(filepath.Ext(event.Name), ".png") {
+				continue
+			}
+			if filepath.Base(event.Name) == recovered {
+				recovered = ""
+				continue
+			}
+			p, err := parsePosition(event.Name)
+			if err != nil {
+				emit("invalid", err.Error())
+				continue
+			}
+			at := time.Now()
+			if info, err := os.Stat(event.Name); err == nil {
+				at = info.ModTime()
+			}
+			emit("shot", screenshot{Fix{p, at.UnixMilli()}, filepath.Base(event.Name)})
+		}
+	}
+}
+
+func main() {
+	app := &App{}
+	err := wails.Run(&options.App{
+		Title: "Азимут — карта рейда", Width: 1440, Height: 900, MinWidth: 850, MinHeight: 540,
+		WindowStartState: options.Maximised,
+		BackgroundColour: options.NewRGB(16, 21, 24),
+		Windows:          &windows.Options{Theme: windows.Dark},
+		AssetServer:      &assetserver.Options{Assets: assets},
+		OnStartup:        app.startup,
+		OnShutdown: func(context.Context) {
+			app.mu.Lock()
+			defer app.mu.Unlock()
+			if app.stop != nil {
+				app.stop()
+				<-app.done
+			}
+		},
+		Bind: []interface{}{app},
+	})
+	if err != nil {
+		log.Fatal(fmt.Errorf("launch: %w", err))
+	}
+}

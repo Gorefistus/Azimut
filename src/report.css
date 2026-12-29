@@ -1,0 +1,188 @@
+.report {
+  width: min(886px, 94vw);
+  max-height: 94vh;
+  padding: 0;
+  background: #182022;
+  border: 1px solid #465353;
+  color: #eef1ed;
+  border-radius: 17px;
+  box-shadow: 0 25px 85px #0009;
+  font-variant-numeric: tabular-nums;
+}
+.report::backdrop {
+  background: #080f12bd;
+  backdrop-filter: blur(6px);
+}
+.reportTop,
+.reportLabel,
+.reportActions,
+.reportData > div:not(.reportPlaces) {
+  display: flex;
+  align-items: center;
+}
+.reportTop {
+  padding: 24px 24px 22px 30px;
+  gap: 26px;
+}
+.reportTop .outcome {
+  margin-left: auto;
+  width: 172px;
+  gap: 6px;
+}
+.reportTop .outcome select {
+  font-size: 15px;
+  padding: 8px;
+}
+.reportTop button {
+  align-self: flex-start;
+  color: var(--soft);
+  padding: 0 6px;
+}
+.reportLabel {
+  color: var(--amber);
+  gap: 8px;
+  text-transform: uppercase;
+  letter-spacing: 1.9px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.report h2 {
+  margin: 4px 0;
+  font-size: 32px;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.reportMeta {
+  color: #bdc8c8;
+  font-size: 14px;
+}
+.reportBody {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  border-block: 1px solid var(--edge);
+}
+.reportMap {
+  position: relative;
+  min-height: 290px;
+  isolation: isolate;
+  background: #12191a;
+}
+.reportMap .map.leaflet-container {
+  position: absolute;
+  inset: 0;
+  cursor: default;
+}
+.reportMap small {
+  position: absolute;
+  bottom: 7px;
+  left: 8px;
+  padding: 2px 6px;
+  background: #101719cb;
+  border-radius: 4px;
+  color: #c1cdca;
+  font-size: 10px;
+}
+.reportMap > span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #10171999;
+  color: #d4dbd9;
+}
+.reportData {
+  padding: 12px 28px 20px;
+  align-self: center;
+}
+.reportData > div:not(.reportPlaces) {
+  height: 59px;
+  gap: 10px;
+  color: #c7d1d1;
+  border-bottom: 1px solid var(--edge);
+}
+.reportData svg {
+  color: var(--amber);
+  width: 18px;
+}
+.reportData strong {
+  font-size: 23px;
+  margin-left: auto;
+  color: #f5f6ef;
+  font-weight: 600;
+}
+.reportPlaces {
+  display: grid;
+  gap: 15px;
+  margin-top: 18px;
+}
+.reportPlaces div {
+  position: relative;
+  padding-left: 22px;
+  font-weight: 600;
+}
+.reportPlaces div:before {
+  content: '';
+  position: absolute;
+  left: 1px;
+  top: 6px;
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 4px #75e7c418;
+  border-radius: 50%;
+  background: #75e7c4;
+}
+.reportPlaces div:last-child:before {
+  background: #ffc267;
+  box-shadow: 0 0 0 4px #ffc26718;
+}
+.reportPlaces small {
+  display: block;
+  color: var(--soft);
+  margin-bottom: 3px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.reportData p {
+  line-height: 1.5;
+  color: var(--soft);
+  margin: 18px 0 0;
+}
+.reportActions {
+  padding: 17px 26px;
+  justify-content: flex-end;
+  gap: 15px;
+}
+.reportActions button {
+  min-height: 39px;
+  font-weight: 600;
+  padding: 0 17px;
+}
+.reportActions .reportReview {
+  background: var(--amber);
+  color: #182022;
+}
+.reportActions .reportReview:hover:not(:disabled) {
+  background: #ffd293;
+}
+@media (max-height: 620px) {
+  .reportTop,
+  .reportActions {
+    padding: 12px 20px;
+  }
+  .report h2 {
+    font-size: 26px;
+  }
+  .reportMap {
+    min-height: 230px;
+  }
+  .reportData > div:not(.reportPlaces) {
+    height: 47px;
+  }
+  .reportPlaces {
+    margin-top: 12px;
+    gap: 10px;
+  }
+  .reportData {
+    padding: 8px 20px 14px;
+  }
+}
