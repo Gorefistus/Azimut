@@ -2,10 +2,10 @@ import { lines, parse } from "./parse.mjs";
 
 export function classify(frame) {
   const main = frame.full || frame.hud;
-  let result = parse(main, frame.panel);
-  if (frame.full && result.type === "unknown") {
-    result = parse(frame.header, frame.panel);
-  }
+  const result = parse(main, frame.panel, {
+    results: frame.results,
+    header: frame.full && frame.header,
+  });
   if (result.type === "unknown" || result.type === "panel-needed") return null;
   if (
     result.type === "summary" &&

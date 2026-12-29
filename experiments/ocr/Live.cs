@@ -12,7 +12,7 @@ using Windows.Media.Ocr;
 
 static class Live
 {
-    static object Recognize(OcrEngine engine, SoftwareBitmap frame, bool withPreview)
+    static object Recognize(OcrEngine engine, SoftwareBitmap frame, bool withPreview, bool results)
     {
         int w = frame.PixelWidth, h = frame.PixelHeight;
         byte[] buffer = new byte[checked(w * h * 4)];
@@ -20,7 +20,7 @@ static class Live
         var pin = GCHandle.Alloc(buffer, GCHandleType.Pinned);
         try {
             using (var original = new Bitmap(w, h, w * 4, PixelFormat.Format32bppRgb, pin.AddrOfPinnedObject()))
-                return Recognize(engine, original, withPreview);
+                return Recognize(engine, original, withPreview, results);
         } finally { pin.Free(); }
     }
 
@@ -33,7 +33,7 @@ static class Live
         }
     }
 
-    static object Recognize(OcrEngine engine, Bitmap original, bool withPreview)
+    static object Recognize(OcrEngine engine, Bitmap original, bool withPreview, bool results)
     {
         using (var bmp = new MemoryStream()) {
             original.Save(bmp, ImageFormat.Bmp);
@@ -43,13 +43,14 @@ static class Live
                 string text;
                 var header = ReadScreen.Read(engine, decoder, "header", out text);
                 object full = null, panel = null, hud = null;
-                if (Regex.IsMatch(text, @"рейд|реид|окончен|завершени|статистик|убийств|убитых|raid|ended|kill list|terminat|statistics", RegexOptions.IgnoreCase)) {
+                // After a logged raid end the badge can appear before the header is readable.
+                if (results || Regex.IsMatch(text, @"рейд|реид|окончен|завершени|статистик|убийств|убитых|raid|ended|kill list|terminat|statistics", RegexOptions.IgnoreCase)) {
                     full = ReadScreen.Read(engine, decoder, "full", out text);
                     panel = ReadScreen.Read(engine, decoder, "panel", out text);
                 } else {
                     hud = ReadScreen.Read(engine, decoder, "hud", out text);
                 }
-                return new {state="live", width=original.Width, height=original.Height,
+                return new {state="live", width=original.Width, height=original.Height, results,
                     image=withPreview ? Preview(original) : null, header, hud, full, panel};
             }
         }
@@ -63,7 +64,9 @@ static class Live
             var engine = OcrEngine.TryCreateFromLanguage(new Language(language));
             if (engine == null) throw new Exception("Missing Windows OCR language: " + language);
             // Requests arrive on stdin. EOF also stops capture when the parent exits.
-            while (Console.ReadLine() != null) {
+            string request;
+            while ((request = Console.ReadLine()) != null) {
+                bool results = request == "results";
                 try {
                     string state;
                     var window = GameCapture.Find(out state);
@@ -78,14 +81,14 @@ static class Live
                     if (!background) {
                         using (var screen = ForegroundCapture.Next(window, out state)) {
                             if (screen == null) Console.WriteLine(json.Serialize(new {state}));
-                            else Console.WriteLine(json.Serialize(Recognize(engine, screen, withPreview)));
+                            else Console.WriteLine(json.Serialize(Recognize(engine, screen, withPreview, results)));
                         }
                         continue;
                     }
                     if (capture == null) capture = new GameCapture(window);
                     using (var frame = capture.Next()) {
                         if (frame == null) Console.WriteLine(json.Serialize(new {state="no-frame"}));
-                        else Console.WriteLine(json.Serialize(Recognize(engine, frame, withPreview)));
+                        else Console.WriteLine(json.Serialize(Recognize(engine, frame, withPreview, results)));
                     }
                 } catch (Exception ex) {
                     if (capture != null) capture.Dispose();

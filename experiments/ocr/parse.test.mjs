@@ -69,6 +69,64 @@ test("reads the current Russian raid end heading, skips empty transition frames"
   assert.equal(classify({ header, full: screen(), panel: screen() }), null);
 });
 
+test("reads run-through badges with split glyphs, OCR errors and timers", () => {
+  for (const label of [
+    "Пробежка",
+    "ПРО БЕЖКА 00:03:17",
+    "ПPО6ЕЖKA",
+    "Пробежа",
+    "Пробежна",
+    "Пробежал",
+    "Run-through",
+    "Run Through",
+    "RunThrough",
+  ]) {
+    const frame = {
+      header: screen("РЕИД ОКОНЧЕН"),
+      full: screen(),
+      panel: screen(label),
+    };
+    assert.equal(classify(frame)?.result.outcome, "Runner", label);
+  }
+});
+
+test("uses the central full scan when the badge disappears from the panel", () => {
+  const full = screen();
+  full.words.push({ text: "Пробежка", x: 420, y: 210, w: 160, h: 18 });
+  const frame = { header: screen(), full, panel: screen() };
+  assert.equal(classify(frame), null);
+  assert.equal(classify({ ...frame, results: true }).result.outcome, "Runner");
+  assert.equal(
+    classify({ ...frame, header: screen("РЕЙД ОКОНЧЕН") }).result.outcome,
+    "Runner",
+  );
+  full.words[0].x = 0;
+  assert.equal(classify({ ...frame, results: true }), null);
+});
+
+test("a missed heading needs a post-raid signal and an actual status badge", () => {
+  const frame = { header: screen(), full: screen(), panel: screen("Пробежка") };
+  assert.equal(classify(frame), null);
+  const results = { ...frame, results: true };
+  assert.equal(classify(results).result.outcome, "Runner");
+  for (const text of [
+    "Это пробежка",
+    "Avoid a Run Through",
+    "00:03:17",
+    "Проверка",
+  ]) {
+    assert.equal(classify({ ...results, panel: screen(text) }), null);
+  }
+  assert.equal(
+    classify({ ...results, full: screen("Убито диких 1") }).result.type,
+    "statistics",
+  );
+  assert.equal(
+    classify({ ...results, full: screen("ФРАКЦИЯ СТАТУС") }).result.type,
+    "kills",
+  );
+});
+
 test("Russian Factory HUD with merged slot numbers keeps transfers separate", () => {
   const data = parse(
     screen(

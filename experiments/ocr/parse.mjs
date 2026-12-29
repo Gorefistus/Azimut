@@ -127,16 +127,58 @@ const outcomes = [
     "Killed",
   ],
   [/^(?:survived|выжил)(?:\s|$)/i, "Survived"],
-  [/run through|пробежка/i, "Runner"],
   [/missing in action|пропал без вести/i, "MissingInAction"],
   [/left the action|покинул рейд/i, "Left"],
 ];
 
-function summary(panel) {
+// The badge and timer often share a row. Match a label, never a sentence
+// mentioning run-through penalties or the name of a player in the kill list.
+function runnerBadge(row) {
+  const label = key(
+    row
+      .replace(/(?:время рейда|rai[do] time)/giu, "")
+      .replace(
+        /[\dОоOoØIl]{1,2}[:.][\dОоOoØIl]{2}(?:[:.][\dОоOoØIl]{2})?/gu,
+        "",
+      ),
+  );
+  if (/^runthr[o0]ugh$/.test(label)) return true;
+  const ru = label
+    .replaceAll("p", "р")
+    .replace(/[0o]/g, "о")
+    .replaceAll("6", "б")
+    .replaceAll("e", "е")
+    .replaceAll("k", "к")
+    .replaceAll("a", "а");
+  if (ru === "пробежал") return true;
+  // Allow one dropped or misread glyph on the coloured Russian badge.
+  const badge = "пробежка";
+  if (ru.length !== badge.length && ru.length !== badge.length - 1)
+    return false;
+  let i = 0;
+  while (i < ru.length && ru[i] === badge[i]) i++;
+  return (
+    ru.slice(i + (ru.length === badge.length ? 1 : 0)) === badge.slice(i + 1)
+  );
+}
+
+function hasRunnerBadge(rows, full) {
+  if (rows.some(runnerBadge)) return true;
+  // The full scan uses different contrast and scale. Restrict its fallback
+  // to the centre so surrounding text cannot become an outcome.
+  const words = full.words.filter((w) => {
+    const x = (w.x + w.w / 2) / full.width;
+    const y = (w.y + w.h / 2) / full.height;
+    return x > 0.25 && x < 0.75 && y > 0.35 && y < 0.82;
+  });
+  return lines({ words }).some(runnerBadge);
+}
+
+function summary(panel, full) {
   const rows = lines(panel);
   const outcome =
     outcomes.find(([pattern]) => rows.some((s) => pattern.test(s)))?.[1] ??
-    null;
+    (hasRunnerBadge(rows, full) ? "Runner" : null);
   const time =
     rows
       .map(digits)
@@ -193,9 +235,9 @@ function stats(rows) {
   };
 }
 
-export function parse(full, region = null) {
+export function parse(full, region = null, { results, header } = {}) {
   const rows = lines(full);
-  const text = rows.join("\n");
+  const text = (header ? [...lines(header), ...rows] : rows).join("\n");
   const numberedRows = rows.filter((s) =>
     /^\d+\s+.+\s+(?:SCAV|USEC|BEAR|BOSS|Дикий|Босс)\s+\S+/iu.test(s),
   );
@@ -215,11 +257,15 @@ export function parse(full, region = null) {
   )
     return stats(rows);
   if (
-    /early termination|raid ended|rai[do] time|рейд (?:заверш[её]н|окончен)|завершение рейда|время рейда|дос.*завершение/i.test(
+    /early termination|raid ended|rai[do] time|ре[йи]д (?:заверш[её]н|окончен)|завершение рейда|время рейда|дос.*завершение/i.test(
       text,
     )
   ) {
-    return region ? summary(region) : { type: "panel-needed" };
+    return region ? summary(region, full) : { type: "panel-needed" };
+  }
+  if (results && region) {
+    const report = summary(region, full);
+    if (report.outcome) return report;
   }
   return (
     extraction(rows) ??

@@ -122,10 +122,14 @@ func (worker *ocrReader) close() {
 	timer.Stop()
 }
 
-func (worker *ocrReader) next() (string, string) {
+func (worker *ocrReader) next(results bool) (string, string) {
 	timer := time.AfterFunc(12*time.Second, func() { worker.cmd.Process.Kill() })
 	defer timer.Stop()
-	if _, err := io.WriteString(worker.input, "\n"); err != nil || !worker.output.Scan() {
+	request := "\n"
+	if results {
+		request = "results\n"
+	}
+	if _, err := io.WriteString(worker.input, request); err != nil || !worker.output.Scan() {
 		return "error", ""
 	}
 	var reply struct{ State string }
@@ -189,7 +193,7 @@ func (a *App) watchOCR(ctx context.Context) {
 			used, usedRaid = settings, target.start
 			send("starting")
 		}
-		state, payload := worker.next()
+		state, payload := worker.next(target.until != 0)
 		if ctx.Err() != nil {
 			return
 		}
