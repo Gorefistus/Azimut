@@ -38,7 +38,7 @@ export function lines({ words }) {
 
 const digits = (s) => s.replace(/[øØOoОо]/g, "0").replace(/[IlІ]/g, "1");
 const slot =
-  /(?:^|\s)(EXFIL|ВЫХОД|TRANSIT|ПЕРЕХОД)\s*[ØОOоo\dIl@e]{1,2}(?:\s+(.*))?$/iu;
+  /(?:^|\s)(EXFIL|[ВB]Ы[ХX][ОO]Д|TRANSIT|ПЕРЕХОД)\s*[ØОOоo\dIl@eЗз]{1,2}(?:\s+(.*))?$/iu;
 function extraction(rows) {
   const list = [],
     transits = [];
@@ -52,7 +52,12 @@ function extraction(rows) {
       transits.push(text);
       continue;
     }
-    const aliases = exits.get(key(text));
+    // The Russian OCR model reads the stencilled 3 as Cyrillic З.
+    // Only correct it in the numeric suffix of a gate label.
+    const normalized = text
+      .replace(/^(ворота|gate)\s*[Зз]$/iu, "$1 3")
+      .replace(/^(ворота|gate)\s*[ОоOoØ]$/iu, "$1 0");
+    const aliases = exits.get(key(normalized));
     list.push({ text, title: aliases?.size === 1 ? [...aliases][0] : null });
   }
   if (list.length) return { type: "exits", exits: list, transits };
@@ -92,8 +97,11 @@ function kills(rows) {
 }
 
 const outcomes = [
-  [/killed in action|убит в бою|погиб в бою|^убит$/i, "Killed"],
-  [/^survived$|^выжил$/i, "Survived"],
+  [
+    /killed in action|убит в бою|погиб в бою|^(?:убит|погиб)(?:\s|$)/i,
+    "Killed",
+  ],
+  [/^(?:survived|выжил)(?:\s|$)/i, "Survived"],
   [/run through|пробежка/i, "Runner"],
   [/missing in action|пропал без вести/i, "MissingInAction"],
   [/left the action|покинул рейд/i, "Left"],
@@ -149,7 +157,7 @@ export function parse(full, region = null) {
   );
   if (
     numberedRows.length >= 2 ||
-    /your kill list|список (?:ваших )?убийств|player .*faction .*status/i.test(
+    /your kill list|список (?:ваших )?(?:убийств|убитых)|ваши убийства|player .*faction .*status/i.test(
       text,
     )
   )
@@ -161,7 +169,7 @@ export function parse(full, region = null) {
   )
     return stats(rows);
   if (
-    /early termination|raid ended|rai[do] time|рейд заверш[её]н|время рейда/i.test(
+    /early termination|raid ended|rai[do] time|рейд (?:заверш[её]н|окончен)|завершение рейда|время рейда/i.test(
       text,
     )
   ) {

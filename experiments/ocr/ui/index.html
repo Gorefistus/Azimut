@@ -95,6 +95,35 @@
       align-self: start;
       overflow: hidden;
     }
+    #preview[hidden] {
+      display: none;
+    }
+    #empty {
+      padding: 16vh 22px;
+      text-align: center;
+      color: #97abb5;
+    }
+    #status {
+      font-size: 15px;
+      color: #99deaa;
+    }
+    #history {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    #history button {
+      color: #ffd491;
+      background: #343129;
+      border: none;
+      font-size: 13px;
+      padding: 4px 8px;
+    }
+    #detected {
+      color: #b4c6cf;
+      margin-top: 8px;
+      font-size: 13px;
+    }
     #preview {
       width: 100%;
       height: clamp(280px, 48vh, 640px);
@@ -163,17 +192,8 @@
     ><span>Локально · Без записи в историю рейдов</span>
   </header>
   <nav>
-    <button id="open">Открыть скриншот</button>
-    <select id="sample" aria-label="Тестовый пример">
-      <option value="-1" disabled>Примеры</option>
-      <option value="0">Эпицентр · выходы</option>
-      <option value="1">Лес · убийства</option>
-      <option value="2">Итог рейда</option>
-      <option value="3">Статистика</option>
-      <option value="4">Завод · выходы SPT</option>
-      <option value="5">Берег · выходы</option>
-      <option value="6">Старая таблица</option>
-    </select>
+    <button id="toggle">Пауза</button>
+    <strong id="status">Подключение к EFT…</strong>
     <select id="lang" aria-label="Язык игры">
       <option value="en-US">Игра на английском</option>
       <option value="ru-RU">Игра на русском</option>
@@ -181,22 +201,30 @@
   </nav>
   <main>
     <article>
-      <img id="preview" alt="Скриншот" />
-      <div id="name">PNG, JPEG или WebP</div>
+      <div id="empty">Ожидание окна Escape from Tarkov</div>
+      <img id="preview" hidden alt="Окно игры" />
+      <div id="name">Только окно игры · Без сохранения кадров</div>
     </article>
     <section>
       <small>РАСПОЗНАВАНИЕ</small>
-      <h2 id="title">Загрузка…</h2>
+      <div id="history"></div>
+      <div id="detected"></div>
+      <h2 id="title">Жду данные</h2>
       <div id="output"></div>
-      <details hidden>
-        <summary>Текст OCR</summary>
-        <pre></pre>
+      <details id="matched" hidden>
+        <summary>Текст распознанного кадра</summary>
+        <pre id="recognized"></pre>
+      </details>
+      <details id="liveRaw" hidden>
+        <summary>Текст текущего кадра</summary>
+        <pre id="current"></pre>
       </details>
     </section>
   </main>
   <p>
-    Нажми на снимок, чтобы увеличить. Счётчики учитывают только распознанные
-    строки. Проверь результат по оригиналу.
+    Открой список выходов в рейде или перейди к итогам после него. Последний
+    результат остаётся на экране вместе со временем распознавания. Нажми на
+    превью, чтобы рассмотреть кадр.
   </p>
   <dialog><img alt="Оригинал" /></dialog>
   <script src="app.js"></script>

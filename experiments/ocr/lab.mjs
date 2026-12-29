@@ -1,5 +1,6 @@
 import icon from "../../public/azimut.svg";
-import { lines, parse } from "./parse.mjs";
+import { lines } from "./parse.mjs";
+import { classify, accept } from "./live.mjs";
 const $ = (s) => document.querySelector(s);
 const api = window.go.main.Lab;
 $("#icon").src = icon;
@@ -62,45 +63,106 @@ function render(result) {
       label("Экран не распознан");
   }
 }
-async function scan(index) {
-  const controls = document.querySelectorAll("button,select");
-  controls.forEach((c) => (c.disabled = true));
+let generation = 0,
+  running = false,
+  count = 0;
+const status = (text) => ($("#status").textContent = text);
+const recent = new Map();
+function show(entry) {
+  $("#detected").textContent = "Распознано · " + entry.stamp;
+  $("#output").replaceChildren();
+  render(entry.result);
+  $("#matched").hidden = false;
+  $("#recognized").textContent = entry.raw.join("\n");
+}
+function clear() {
+  recent.clear();
+  $("#history").replaceChildren();
+  $("#matched").hidden = true;
+  $("#recognized").textContent = "";
+  $("#output").replaceChildren();
+  $("#detected").textContent = "";
+  $("#preview").hidden = true;
+  $("#preview").removeAttribute("src");
+  $("#empty").hidden = false;
+  $("#liveRaw").hidden = true;
+  $("#current").textContent = "";
+  $("#name").textContent = "Только окно игры · Без сохранения кадров";
+  label("Жду данные");
+  count = 0;
+}
+async function start() {
+  clear();
+  const current = ++generation;
+  running = true;
+  $("#toggle").textContent = "Пауза";
+  status("Подключение к EFT…");
   try {
-    if (index !== undefined) {
-      const image = await api.Open(index);
-      if (!image) return;
-      $("#preview").src = image.image;
-      $("#name").textContent = image.name;
-      $("#sample").value = String(index);
-      if (index >= 0) $("#lang").value = "en-US";
-    }
-    if (!$("#preview").getAttribute("src")) return;
-    $("details").hidden = true;
-    $("#output").replaceChildren();
-    label("Читаю скриншот…");
-    const read = async (mode) =>
-      JSON.parse(await api.Read($("#lang").value, mode));
-    const full = await read("full");
-    let result = parse(full);
-    const raw = lines(full);
-    if (result.type === "panel-needed" || result.type === "unknown") {
-      const extra = await read(
-        result.type === "panel-needed" ? "panel" : "hud",
-      );
-      raw.push("", "Фрагмент", ...lines(extra));
-      result = parse(full, extra);
-    }
-    $("pre").textContent = raw.join("\n") || "Текст не найден";
-    $("details").hidden = false;
-    render(result);
+    await api.Start($("#lang").value, current);
   } catch (e) {
-    label("Не удалось прочитать файл");
-    $("details").hidden = true;
-    $("#output").textContent = String(e);
-  } finally {
-    controls.forEach((c) => (c.disabled = false));
+    status(String(e));
+    running = false;
+    $("#toggle").textContent = "Повторить";
   }
 }
+window.runtime.EventsOn("ocr:frame", (id, json, ms) => {
+  if (!running || id !== generation) return;
+  const frame = JSON.parse(json);
+  if (frame.state !== "live") {
+    const note =
+      {
+        waiting: "Ожидание игры",
+        minimized: "Игра свёрнута",
+        "no-frame": "Ожидание нового кадра",
+      }[frame.state] || frame.error;
+    status(note);
+    $("#empty").textContent = note;
+    if (frame.state !== "no-frame") {
+      $("#preview").hidden = true;
+      $("#empty").hidden = false;
+    }
+    return;
+  }
+  const stamp = new Date().toLocaleTimeString("ru-RU");
+  $("#preview").src = "data:image/jpeg;base64," + frame.image;
+  $("#preview").hidden = false;
+  $("#empty").hidden = true;
+  $("#name").textContent =
+    "EFT · " +
+    frame.width +
+    " × " +
+    frame.height +
+    " · Кадр " +
+    ++count +
+    " · " +
+    stamp +
+    " · " +
+    ms +
+    " мс";
+  status("● Игра подключена");
+  const entry = classify(frame);
+  $("#liveRaw").hidden = false;
+  $("#current").textContent =
+    [...lines(frame.header), ...lines(frame.full || frame.hud)].join("\n") ||
+    "Текст не найден";
+  if (!entry) return;
+  const type = entry.result.type,
+    time = Date.now();
+  if (!accept(recent.get(type), entry, time)) return;
+  if (!recent.has(type)) {
+    const button = document.createElement("button");
+    button.textContent = {
+      exits: "Выходы",
+      summary: "Итог",
+      kills: "Убийства",
+      statistics: "Статистика",
+    }[type];
+    button.onclick = () => show(recent.get(type));
+    $("#history").append(button);
+  }
+  recent.set(type, { ...entry, time, stamp });
+  show(recent.get(type));
+});
 $("#preview").onclick = () => {
   if ($("#preview").src) {
     $("dialog img").src = $("#preview").src;
@@ -108,7 +170,18 @@ $("#preview").onclick = () => {
   }
 };
 $("dialog").onclick = () => $("dialog").close();
-$("#open").onclick = () => scan(-1);
-$("#lang").onchange = () => scan();
-$("#sample").onchange = (e) => scan(Number(e.target.value));
-scan(0);
+$("#toggle").onclick = async () => {
+  if (!running) return start();
+  running = false;
+  ++generation;
+  await api.Pause();
+  status("Захват приостановлен");
+  $("#toggle").textContent = "Продолжить";
+};
+$("#lang").onchange = () => {
+  if (running) start();
+};
+api.Language().then((lang) => {
+  $("#lang").value = lang;
+  start();
+});

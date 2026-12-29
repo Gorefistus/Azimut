@@ -1,16 +1,16 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"embed"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,60 +27,90 @@ var ui embed.FS
 type Lab struct {
 	ctx  context.Context
 	dir  string
-	path string
+	mu   sync.Mutex
+	stop context.CancelFunc
 }
 
-var types = map[string]string{".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}
-var examples = []string{"ex3.webp", "kills3.png", "end2.jpg", "stats2.png", "ex4.png", "ex7.webp", "kills1.jpg"}
-
-func (l *Lab) Open(sample int) (map[string]string, error) {
-	var path string
-	if sample == -1 {
-		var err error
-		path, err = runtime.OpenFileDialog(l.ctx, runtime.OpenDialogOptions{Title: "Выбрать скриншот EFT", Filters: []runtime.FileFilter{{DisplayName: "PNG, JPEG, WebP", Pattern: "*.png;*.jpg;*.jpeg;*.webp"}}})
-		if err != nil || path == "" {
-			return nil, err
-		}
-	} else if sample >= 0 && sample < len(examples) {
-		path = filepath.Join(l.dir, "..", "ocr", examples[sample])
-	} else {
-		return nil, fmt.Errorf("unknown example")
+func (l *Lab) Language() string {
+	data, err := os.ReadFile(filepath.Join(os.Getenv("APPDATA"), "Battlestate Games", "Escape from Tarkov", "Settings", "Game.ini"))
+	var config struct{ Language string }
+	if err == nil && json.Unmarshal(data, &config) == nil && config.Language == "ru" {
+		return "ru-RU"
 	}
-	kind := types[strings.ToLower(filepath.Ext(path))]
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, fmt.Errorf("Файл недоступен. Выбери свой скриншот.")
-	}
-	if kind == "" || !info.Mode().IsRegular() || info.Size() > 32<<20 {
-		return nil, fmt.Errorf("Нужен PNG, JPEG или WebP до 32 МБ.")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	l.path = path
-	return map[string]string{"name": filepath.Base(path), "image": "data:image/" + kind + ";base64," + base64.StdEncoding.EncodeToString(data)}, nil
+	return "en-US"
 }
 
-func (l *Lab) Read(language, mode string) (string, error) {
-	if l.path == "" || (language != "en-US" && language != "ru-RU") || (mode != "full" && mode != "panel" && mode != "hud") {
-		return "", fmt.Errorf("invalid input")
+func (l *Lab) Pause() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stop != nil {
+		l.stop()
+		l.stop = nil
 	}
-	ctx, cancel := context.WithTimeout(l.ctx, 20*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(l.dir, "ReadScreen.exe"), language, l.path, mode)
+}
+
+func (l *Lab) Start(lang string, generation int) error {
+	if lang != "en-US" && lang != "ru-RU" {
+		return fmt.Errorf("invalid language")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.stop != nil {
+		l.stop()
+	}
+	ctx, cancel := context.WithCancel(l.ctx)
+	l.stop = cancel
+	cmd := exec.CommandContext(ctx, filepath.Join(l.dir, "ReadScreen.exe"), "--live", lang)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	data, err := cmd.Output()
-	if failure, ok := err.(*exec.ExitError); ok {
-		return "", fmt.Errorf("OCR: %s", strings.TrimSpace(string(failure.Stderr)))
-	}
+	input, err := cmd.StdinPipe()
 	if err != nil {
-		return "", err
+		cancel()
+		return err
 	}
-	if !json.Valid(data) {
-		return "", fmt.Errorf("Ошибка чтения результата OCR")
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		cancel()
+		return err
 	}
-	return string(data), nil
+	if err = cmd.Start(); err != nil {
+		cancel()
+		return err
+	}
+	go func() {
+		defer cancel()
+		defer input.Close()
+		scanner := bufio.NewScanner(output)
+		scanner.Buffer(make([]byte, 128*1024), 4<<20)
+		for ctx.Err() == nil {
+			start := time.Now()
+			if _, err := input.Write([]byte("\n")); err != nil {
+				break
+			}
+			if !scanner.Scan() {
+				break
+			}
+			var state struct{ State string }
+			if json.Unmarshal(scanner.Bytes(), &state) != nil {
+				break
+			}
+			runtime.EventsEmit(l.ctx, "ocr:frame", generation, scanner.Text(), time.Since(start).Milliseconds())
+			interval := 1500 * time.Millisecond
+			if state.State == "live" {
+				interval = 650 * time.Millisecond
+			}
+			select {
+			case <-ctx.Done():
+			case <-time.After(interval - time.Since(start)):
+			}
+		}
+		input.Close()
+		if ctx.Err() == nil {
+			runtime.EventsEmit(l.ctx, "ocr:frame", generation, `{"state":"error","error":"Процесс OCR завершился. Перезапусти захват."}`, 0)
+		}
+		cancel()
+		cmd.Wait()
+	}()
+	return nil
 }
 
 func main() {
@@ -94,9 +124,10 @@ func main() {
 		panic(err)
 	}
 	err = wails.Run(&options.App{
-		Title: "Азимут • OCR", Width: 1160, Height: 770, MinWidth: 780, MinHeight: 540,
+		Title: "Азимут • Live OCR", Width: 1160, Height: 770, MinWidth: 780, MinHeight: 540,
 		BackgroundColour: options.NewRGB(16, 21, 24), Windows: &windows.Options{Theme: windows.Dark},
 		AssetServer: &assetserver.Options{Assets: assets}, OnStartup: func(ctx context.Context) { lab.ctx = ctx }, Bind: []interface{}{lab},
+		OnShutdown: func(context.Context) { lab.Pause() },
 	})
 	if err != nil {
 		panic(err)

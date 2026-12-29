@@ -6,10 +6,10 @@ $winmd = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata\*
 if (!$winmd) { throw 'Windows 10 or 11 SDK required' }
 $out = Join-Path $PSScriptRoot '..\..\.work\ocr-bin'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-& "$framework\csc.exe" /nologo /target:exe "/out:$out\ReadScreen.exe" "/reference:$($winmd.FullName)" `
+& "$framework\csc.exe" /nologo /optimize+ /codepage:65001 /target:exe "/out:$out\ReadScreen.exe" "/reference:$($winmd.FullName)" `
     "/reference:$framework\System.Runtime.WindowsRuntime.dll" "/reference:$framework\System.Runtime.dll" `
     "/reference:$framework\System.Runtime.InteropServices.WindowsRuntime.dll" "/reference:$framework\System.Threading.Tasks.dll" `
-    /reference:System.Web.Extensions.dll "$PSScriptRoot\ReadScreen.cs"
+    /reference:System.Drawing.dll /reference:System.Web.Extensions.dll "$PSScriptRoot\ReadScreen.cs" "$PSScriptRoot\GameCapture.cs" "$PSScriptRoot\Live.cs"
 if ($LASTEXITCODE) { throw 'Could not compile OCR probe' }
 
 Push-Location "$PSScriptRoot\..\.."

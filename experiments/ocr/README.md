@@ -1,19 +1,21 @@
-# Azimut OCR experiment
+# Azimut Live OCR
 
-Run the probe on specific screenshots. It reads local files with Windows OCR and prints JSON. It never starts the game, watches the screenshot directory, changes raid history or removes images. It is separate from the desktop build.
+This experimental second-monitor window attaches to `EscapeFromTarkov.exe` using Windows Graphics Capture. It waits for the game, samples its window about every 650 ms while visible and runs Windows OCR locally. The desktop and other applications are outside the capture target. No key presses, game memory access, screenshot files or raid history writes are involved.
+
+The window shows a live preview and the last recognized extraction list, raid outcome, kill list and statistics. The result buttons recall the latest reading of each type in this session. They do not form a verified raid record. Pause stops the capture process. Restarting clears the readings. Windows may show a capture border around the game.
 
 ## Run on Windows
 
-Install the Windows 10 or 11 SDK, .NET Framework 4.8, Go, Node.js 22+ and the project dependencies (`npm ci`), and the Windows OCR language pack for the game UI. WebP support depends on the system decoder. From the repository root in PowerShell, run
+Use a Windows 11 SDK, .NET Framework 4.8, Go, Node.js 22+ and the Windows OCR language pack for the game UI. Install the project dependencies with `npm ci`. WebP support depends on the system decoder. From the repository root in PowerShell, run
 
 ```powershell
 ./experiments/ocr/build.ps1
 & ./.work/ocr-bin/Azimut-OCR.exe
 ```
 
-Keep `ReadScreen.exe` next to the window executable. The examples menu reads files from `.work/ocr` if available. Use **Открыть скриншот** to pick your own PNG, JPEG or WebP, then select the game language. Click the preview to enlarge it.
+Keep `ReadScreen.exe` beside `Azimut-OCR.exe`. The app uses the language in the game's `Game.ini` and offers a Russian/English override. Open the in-game extraction list for a few seconds. After the raid, keep each results screen visible long enough for OCR. Click the preview to inspect a frame.
 
-For JSON output and parser tests, run
+For offline checks on specific files and parser tests, run
 
 ```powershell
 node experiments/ocr/scan.mjs en-US .work/ocr/ex3.webp .work/ocr/kills3.png
@@ -24,10 +26,10 @@ Replace the example paths with local files. Use `ru-RU` for Russian. The probe p
 
 ## What to verify
 
-- OCR runs first on the full frame. An unclassified frame gets a second pass in the upper-right HUD. Raid summaries use a separate central crop to read colored badges.
+- Live mode reads the title area and the upper-right HUD. When it sees a post-raid heading it reads the full table and the central badge. Partial reads during a fade are suppressed for up to eight seconds.
 - Exit names use the existing bilingual dictionary. An unknown or ambiguous name has a null title. Transit rows stay separate. A match does not establish that an exit is usable.
 - Kill counts cover successfully recognized visible rows only. A gap or a scrolled list sets `incomplete`. A contiguous run starting at 1 cannot rule out additional rows below the fold. Decimal separators in distances are unreliable.
-- A missing result stays null. Check the original before trusting XP or any other numeric value. The samples below cover the English UI. Russian parser tests use synthetic text.
+- A missing result stays null. Check the original before trusting XP or any other numeric value. The samples below cover the English UI. The Russian HUD and death status have also been observed in a live Factory raid. Some numbers and rows may be missed.
 
 ## Reference images
 

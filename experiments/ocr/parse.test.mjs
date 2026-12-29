@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "./parse.mjs";
+import { accept, classify } from "./live.mjs";
 
 const screen = (...rows) => ({
   width: 1000,
@@ -34,6 +35,38 @@ test("handles Cyrillic labels in a HUD crop", () => {
     exits.map((e) => e.title),
     ["Подвалы", "Ворота 0"],
   );
+});
+
+test("recognizes Factory gate digits and resists fading exits", () => {
+  const header = screen();
+  const clean = classify({
+    header,
+    hud: screen(
+      "ВЫХОД01 Подвалы",
+      "ВЫХОД02 Ворота З",
+      "ВЫХОД0З Ворота у медицинской палатки",
+      "ВЫХОД04 Ворота во дворе",
+      "ПЕРЕХОД01 Переход на Лес",
+    ),
+  });
+  assert.deepEqual(
+    clean.result.exits.map((e) => e.title),
+    ["Подвалы", "Ворота 3", "Ворота у медицинской палатки", "Ворота во дворе"],
+  );
+  const partial = classify({ header, hud: screen("ВЫХОД02 ворота З") });
+  assert.equal(accept({ ...clean, time: 1000 }, partial, 1600), false);
+  assert.equal(accept({ ...clean, time: 1000 }, partial, 30000), true);
+  assert.equal(classify({ header, hud: screen() }), null);
+});
+
+test("reads the current Russian raid end heading, skips empty transition frames", () => {
+  const header = screen("РЕЙД ОКОНЧЕН");
+  assert.equal(
+    classify({ header, full: screen(), panel: screen("Убит в бою") }).result
+      .outcome,
+    "Killed",
+  );
+  assert.equal(classify({ header, full: screen(), panel: screen() }), null);
 });
 
 test("counts distinct numbered rows only and keeps bosses separate", () => {
