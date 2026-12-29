@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parse } from "./parse.mjs";
+
+const screen = (...rows) => ({
+  width: 1000,
+  height: 400,
+  words: rows.map((text, i) => ({ text, x: 0, y: 20 * i, w: 300, h: 12 })),
+});
+
+test("reconstructs columns, rejects ambiguous names and separates transit", () => {
+  const full = screen(
+    "noise EXFILØI",
+    "EXFILØ2 Gate",
+    "TRANSIT01 Transit to Woods",
+  );
+  full.words.unshift({ text: "Gate 3", x: 350, y: 3, w: 60, h: 10 });
+  assert.deepEqual(parse(full), {
+    type: "exits",
+    exits: [
+      { text: "Gate 3", title: "Ворота 3" },
+      { text: "Gate", title: null },
+    ],
+    transits: ["Transit to Woods"],
+  });
+});
+
+test("handles Cyrillic labels in a HUD crop", () => {
+  const { exits } = parse(
+    screen(),
+    screen("ВЫХОД 01 Подвалы", "ВЫХОД02 Ворота 0 ???"),
+  );
+  assert.deepEqual(
+    exits.map((e) => e.title),
+    ["Подвалы", "Ворота 0"],
+  );
+});
+
+test("counts distinct numbered rows only and keeps bosses separate", () => {
+  const report = parse(
+    screen(
+      "RAID ENDED",
+      "YOUR KILL LIST",
+      "I A BOSS Headshot (AK, 10m)",
+      "2 B BEAR Killed (M4, 5m)",
+      "3 C USEC Killed",
+      "4 D SCAV Killed",
+      "4 D SCAV Killed",
+    ),
+  );
+  assert.deepEqual(report.recognized, { pmc: 2, scav: 1, boss: 1 });
+  assert.equal(report.entries[0].weapon, "AK");
+  assert.equal(report.incomplete, false);
+});
+
+test("flags partial tables, rejects empty totals and clipped weapon text", () => {
+  const report = parse(
+    screen("72 Name SCAV Killed (MP,", "74 Name SCAV Killed"),
+  );
+  assert.equal(report.incomplete, true);
+  assert.equal(report.entries[0].weapon, null);
+  assert.equal(parse(screen("YOUR KILL LIST")).recognized, null);
+});
+
+test("only reads outcome and XP inside an end screen", () => {
+  const panel = screen("Killed in Action", "00:17:30");
+  panel.words.push({ text: "335", x: 498, y: 260, w: 40, h: 22 });
+  assert.deepEqual(parse(screen("RAID ENDED"), panel), {
+    type: "summary",
+    outcome: "Killed",
+    time: "00:17:30",
+    xp: 335,
+  });
+  assert.equal(parse(screen(), panel).type, "unknown");
+  assert.equal(
+    parse(screen("Рейд завершён"), screen("Выжил")).outcome,
+    "Survived",
+  );
+  assert.equal(parse(screen("RAID ENDED"), screen()).xp, null);
+});
+
+test("extracts labeled statistics and keeps missing values unknown", () => {
+  assert.deepEqual(
+    parse(
+      screen(
+        "RAID ENDED",
+        "Overall standing change ø.øl",
+        "Least damaged area HEAD",
+      ),
+    ),
+    { type: "statistics", standing: 0.01, leastDamaged: "HEAD" },
+  );
+  assert.equal(parse(screen("Статистика рейда")).standing, null);
+});
