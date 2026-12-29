@@ -37,10 +37,20 @@
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.2.1
+## What's new in 1.3.0
 
-- **Default raid outcome.** If the game log doesn't report an outcome, new raids are marked **Killed \***. Choose another status or **Unknown** under **Settings → Outcome if missing from log**. A later log entry replaces the default. Manual corrections take priority. [How raid outcomes work](docs/guide.md#raid-outcomes)
-- **More time for downloads.** The updater now allows up to 15 minutes for a download on slower connections.
+**Live OCR is on by default.** Open the extraction list in EFT to highlight matching exits on the map. After the raid, pause briefly on the outcome, kill list and combat statistics screens. Azimut adds what it can read to your report and HQ. Check exit conditions in EFT and correct missed outcomes in History.
+
+> [!IMPORTANT]
+> **Screenshots and captured frames never leave your PC.** Windows OCR processes frames locally. Azimut discards the frames and saves recognized raid data locally. Recognition can increase CPU usage, lower FPS or cause stuttering. If you notice slowdowns, turn off **Settings → EFT recognition · OCR**. Screenshot-based position tracking still works.
+
+| Recognized extracts | Combat report |
+| :---: | :---: |
+| [![Factory map with matching extractions highlighted](docs/images/ocr-map.png)](docs/images/ocr-map.png) | [![Raid report with the kill list and combat statistics](docs/images/ocr-report.png)](docs/images/ocr-report.png) |
+
+OCR needs the Windows OCR language pack for your EFT interface (English or Russian). By default, switching away from EFT pauses capture. Returning to the main menu stops recognition until the next raid. [Capture modes and troubleshooting](docs/guide.md#live-ocr)
+
+**Custom screenshot timing.** Under **Settings → Screenshot interval**, choose a minimum and maximum in whole seconds, starting at **5 seconds**. Use the same value twice for a fixed interval. The default is 15–35 seconds after the first shot. Automatic Insert stays off by default. [Timing and limitations](docs/guide.md#automatic-insert)
 
 ## Screenshot settings
 
@@ -66,7 +76,7 @@ Azimut tracks **PvE, PvP and seasonal PvP** separately. By default, it detects y
 
 ## Privacy and game rules
 
-Your routes and settings stay on your PC. Azimut reads the screenshot binding, game logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. It doesn't analyze image content, read game memory or send coordinates to a server. Update checks go to GitHub. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
+Your routes and settings stay on your PC. Azimut reads EFT settings, game logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. With OCR enabled, Azimut reads text from the game window locally. It never uploads screenshots, captured frames or coordinates and never reads game memory. Update checks go to GitHub. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
 
 > [!WARNING]
 > **Automatic Insert is off by default.** Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. On Steam, take screenshots manually.
@@ -77,7 +87,7 @@ Your routes and settings stay on your PC. Azimut reads the screenshot binding, g
 
 ## Build from source
 
-On Windows x64, install Go 1.25.6 or later and Node.js 24. The first build needs access to the npm registry and Go module downloads.
+On Windows x64, install Go 1.25.6 or later, Node.js 24, .NET Framework 4.8 and the Windows 11 SDK. The first build needs access to the npm registry and Go module downloads.
 
 ```powershell
 git clone https://github.com/Gorefistus/Azimut.git
@@ -85,7 +95,7 @@ cd Azimut
 .\build.ps1
 ```
 
-The script installs dependencies, runs the tests and builds `build\Azimut.exe`. You don't need the Wails CLI. [Development and additional tests](docs/guide.md#building-and-testing)
+The script installs dependencies, compiles the OCR helper, runs the tests and builds a single `build\Azimut.exe` with the helper embedded. You don't need the Wails CLI. [Development and additional tests](docs/guide.md#building-and-testing)
 
 ## Credits and licenses
 

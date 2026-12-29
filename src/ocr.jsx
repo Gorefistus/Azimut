@@ -15,7 +15,7 @@ const descriptions = {
   obscured: t('Окно игры перекрыто', 'Game window covered'),
   protected: t('Захват недоступен', 'Capture unavailable'),
   'no-frame': t('Ожидание кадра', 'Waiting for a frame'),
-  missing: t('Рядом с Азимутом нужен ReadScreen.exe', 'Keep ReadScreen.exe next to Azimut'),
+  missing: t('Не удалось запустить встроенный модуль OCR', 'Could not start the built-in OCR helper'),
   error: t(
     'Не удалось прочитать экран. Проверь язык OCR в Windows.',
     'Check the Windows OCR language pack.',

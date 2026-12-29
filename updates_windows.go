@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const currentVersion = "1.2.1"
+const currentVersion = "1.3.0"
 const releasesAPI = "https://api.github.com/repos/Gorefistus/Azimut/releases/latest"
 const releaseBase = "https://github.com/Gorefistus/Azimut/releases/download/"
 const maxUpdateSize = 128 << 20

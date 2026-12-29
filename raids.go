@@ -338,6 +338,7 @@ type tracker struct {
 	seasonOffsets     map[string]int64
 	seasonCreated     int64
 	autoEnabled       func() bool
+	interval          func() insertInterval
 	pressInsert       func(context.Context, string, int64, func() bool) insertResult
 	currentSession    bool
 	resultOffsets     map[string]int64

@@ -1,12 +1,12 @@
 # Azimut Live OCR
 
-The experimental map reads the extraction list, raid outcome, kill table and statistics during a tracked raid and on the results screens. The OCR process exits when the EFT log reports the second profile reload after the raid, which indicates a return to the main menu. It starts again at the next raid if recognition is enabled. A ten-minute limit after raid end stops capture if the menu signal never arrives.
+Azimut reads the extraction list, raid outcome, kill table and statistics during a tracked raid and on the results screens. The OCR process exits when the EFT log reports the second profile reload after the raid, which indicates a return to the main menu. It starts again at the next raid if recognition is enabled. A ten-minute limit after raid end stops capture if the menu signal never arrives.
 
 The default capture mode samples the visible game area about every 650 ms while EFT is in focus. Switching apps or covering the game pauses capture. Background mode uses Windows Graphics Capture with its system border. Choose a capture mode, turn recognition off or override the game language in Settings.
 
 The map highlights names seen on the extraction list. Amber markers require confirmation. Check conditions and timers in the game. A missing marker does not establish that the exit is closed. Select a matched name to focus the map. Transit destinations are listed separately.
 
-The summary and HQ use recognized combat statistics. Scroll long kill lists with a short pause. The tracker merges row numbers within a raid and prefers explicit counters from the statistics screen. The manual outcome takes priority, followed by game logs, the recognized result and finally the player's default. Raw images and OCR text stay out of the archive. Keep the two executables together. Run only one map version at a time. This build imports stable routes from `routes.json` and saves its own archive to `routes-ocr.json` in the same folder. The stable app will not see new experimental routes.
+The summary and HQ use recognized combat statistics. Scroll long kill lists with a short pause. The tracker merges row numbers within a raid and prefers explicit counters from the statistics screen. The manual outcome takes priority, followed by game logs, the recognized result and finally the player's default. Raw images and OCR text stay out of the archive. The release embeds the helper in `Azimut.exe`. Version 1.3 imports existing `routes.json` and saves to `routes-ocr.json`. Run only one map version at a time.
 
 ## Run on Windows
 
@@ -17,7 +17,7 @@ Use a Windows 11 SDK, .NET Framework 4.8, Go, Node.js 22+ and the Windows OCR la
 & ./build/experiment-ocr/Azimut.exe
 ```
 
-Omit `-Map` to build the separate diagnostic viewer in `.work/ocr-bin`. It shows a live preview and recent readings without writing to the raid history. Both builds require their companion `ReadScreen.exe`. The app uses the language in the game's `Game.ini` and offers a Russian/English override.
+Omit `-Map` to build the separate diagnostic viewer in `.work/ocr-bin`. It shows a live preview and recent readings without writing to the raid history. Only the diagnostic viewer requires a separate `ReadScreen.exe` beside it. The app uses the language in the game's `Game.ini` and offers a Russian/English override.
 
 For offline checks on specific files and parser tests, run
 

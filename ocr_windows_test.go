@@ -1,11 +1,30 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestEmbeddedReader(t *testing.T) {
+	dir := t.TempDir()
+	path, err := installOCRReader(dir)
+	if err != nil || !bytes.HasPrefix(readerImage, []byte("MZ")) {
+		t.Fatal("missing bundled OCR executable", err)
+	}
+	if err := os.WriteFile(path, []byte("stale"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		name, err := installOCRReader(dir)
+		data, readErr := os.ReadFile(name)
+		if err != nil || readErr != nil || name != path || !bytes.Equal(data, readerImage) {
+			t.Fatal("could not restore or reuse the bundled reader", err, readErr)
+		}
+	}
+}
 
 func TestOCRArchiveIsolation(t *testing.T) {
 	dir := t.TempDir()

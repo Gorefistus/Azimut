@@ -47,7 +47,11 @@ try {
           SetAutoInsert: async (v) => {
             window.insertEnabled = v
           },
+          SetInsertInterval: async (min, max) => {
+            window.intervalSaved = [min, max]
+          },
           Start: async () => {
+            h.insertInterval({ Min: 15, Max: 35 })
             h.cleanup('on')
             h.shotBinding({ Known: true, Keys: ['Insert'], Preferred: 'Insert', Insert: true })
             h.autoInsert(false)
@@ -63,7 +67,12 @@ try {
   await p.goto(server.resolvedUrls.local[0])
   await p.getByTitle('Открыть карту').click()
   await p.getByText('Между рейдами').waitFor()
-  const quest = { Mode: 'Pve', ID: '5936da9e86f7742d65037edf', Status: 'active', At: Date.now() - 60000 }
+  const quest = {
+    Mode: 'Pve',
+    ID: '5936da9e86f7742d65037edf',
+    Status: 'active',
+    At: Date.now() - 60000,
+  }
   const send = (update) => p.evaluate((q) => window.handlers.quests([q]), update)
   await send(quest)
   await p.locator('.point.quest').first().waitFor()
@@ -278,6 +287,25 @@ try {
   await p.getByTitle('Настройки и снимки').click()
   const insert = p.getByRole('switch', { name: 'Автообновление по Insert' })
   assert.equal(await insert.getAttribute('aria-checked'), 'false')
+  const range = p.locator('.insertInterval')
+  const min = range.locator('input').first()
+  const max = range.locator('input').last()
+  const save = range.locator('button')
+  assert.equal(await min.inputValue(), '15')
+  assert.equal(await max.inputValue(), '35')
+  for (const invalid of ['4', '', '5.5', '36']) {
+    await min.fill(invalid)
+    assert.ok(await save.isDisabled())
+  }
+  await min.fill('5')
+  await max.fill('5')
+  await save.click()
+  assert.deepEqual(await p.evaluate(() => window.intervalSaved), [5, 5])
+  assert.ok(await save.isDisabled())
+  assert.equal(await insert.getAttribute('aria-checked'), 'false')
+  await max.fill('17')
+  await save.click()
+  assert.deepEqual(await p.evaluate(() => window.intervalSaved), [5, 17])
   await insert.click()
   assert.equal(await p.evaluate(() => window.insertEnabled), true)
   await p.evaluate(() => window.handlers.nextInsert(Date.now() + 9000))
@@ -314,7 +342,12 @@ try {
   await p.getByTitle('Закрыть архив').click()
   await p.setViewportSize({ width: 1366, height: 768 })
   await p.evaluate(() =>
-    window.handlers.raidEnd({ Map: 'woods', Start: Date.now() - 40000, End: Date.now(), Points: null }),
+    window.handlers.raidEnd({
+      Map: 'woods',
+      Start: Date.now() - 40000,
+      End: Date.now(),
+      Points: null,
+    }),
   )
   await report.getByText('Снимков за этот рейд нет').waitFor()
   assert.equal(await p.locator('.reportReview').count(), 0)

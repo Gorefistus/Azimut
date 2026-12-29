@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -20,15 +23,57 @@ const (
 )
 
 type insertSchedule struct {
-	start int64
-	next  time.Time
+	start  int64
+	next   time.Time
+	repeat insertInterval
 }
 
-func insertDelay(first bool) time.Duration {
-	if first {
-		return time.Duration(5+rand.IntN(9)) * time.Second
+type insertInterval struct {
+	Min, Max int
+}
+
+var defaultInterval = insertInterval{15, 35}
+
+func (i insertInterval) valid() bool {
+	return i.Min >= 5 && i.Max >= i.Min && i.Max <= int(maxRaidMS/1000)
+}
+
+func (i insertInterval) delay() time.Duration {
+	return time.Duration(i.Min+rand.IntN(i.Max-i.Min+1)) * time.Second
+}
+
+func readInsertInterval(config string) insertInterval {
+	var i insertInterval
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(config), "insert-interval.json"))
+	if err != nil || json.Unmarshal(data, &i) != nil || !i.valid() {
+		return defaultInterval
 	}
-	return time.Duration(15+rand.IntN(21)) * time.Second
+	return i
+}
+
+func (a *App) interval() insertInterval {
+	if i := a.insertInterval.Load(); i != nil {
+		return *i
+	}
+	return defaultInterval
+}
+
+func (a *App) SetInsertInterval(minimum, maximum int) error {
+	i := insertInterval{minimum, maximum}
+	if !i.valid() {
+		return fmt.Errorf("invalid screenshot interval")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	data, err := json.Marshal(i)
+	if err != nil {
+		return err
+	}
+	if err := a.writePreference("insert-interval.json", string(data)); err != nil {
+		return err
+	}
+	a.insertInterval.Store(&i)
+	return nil
 }
 
 // The watcher owns this state. No goroutine or delayed callback can outlive
@@ -43,16 +88,28 @@ func (s *insertSchedule) update(ctx context.Context, t *tracker, watching bool, 
 		return changed
 	}
 	if s.start != r.Start {
-		delay := insertDelay(true)
+		delay := (insertInterval{5, 13}).delay()
 		first := time.UnixMilli(r.Start).Add(delay)
 		if !first.After(now) {
 			first = now.Add(delay)
 		}
-		s.start = r.Start
-		s.next = first
+		*s = insertSchedule{start: r.Start, next: first}
 		return true
 	}
-	if s.next.IsZero() || now.Before(s.next) {
+	if s.next.IsZero() {
+		return false
+	}
+	interval := defaultInterval
+	if t.interval != nil {
+		interval = t.interval()
+	}
+	// Re-arm an existing repeat, leaving the first raid delay untouched.
+	if s.repeat.Min != 0 && s.repeat != interval {
+		s.repeat = interval
+		s.next = now.Add(interval.delay())
+		return true
+	}
+	if now.Before(s.next) {
 		return false
 	}
 	if now.Sub(s.next) < 2*time.Second {
@@ -62,7 +119,8 @@ func (s *insertSchedule) update(ctx context.Context, t *tracker, watching bool, 
 			return true
 		}
 	}
-	s.next = now.Add(insertDelay(false))
+	s.repeat = interval
+	s.next = now.Add(interval.delay())
 	return true
 }
 

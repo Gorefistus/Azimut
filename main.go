@@ -25,23 +25,24 @@ import (
 var assets embed.FS
 
 type App struct {
-	ocrSettings atomic.Pointer[ocrOptions]
-	ocrTarget   atomic.Pointer[ocrWindow]
-	ocrResults  chan OCRResult
-	version     string
-	inRaid      atomic.Bool
-	updating    atomic.Bool
-	ctx         context.Context
-	mu          sync.Mutex
-	stop        context.CancelFunc
-	done        chan struct{}
-	config      string
-	folder      string
-	logs        string
-	cleanup     atomic.Value
-	controls    string
-	autoInsert  atomic.Bool
-	russian     atomic.Bool
+	ocrSettings    atomic.Pointer[ocrOptions]
+	ocrTarget      atomic.Pointer[ocrWindow]
+	ocrResults     chan OCRResult
+	version        string
+	inRaid         atomic.Bool
+	updating       atomic.Bool
+	ctx            context.Context
+	mu             sync.Mutex
+	stop           context.CancelFunc
+	done           chan struct{}
+	config         string
+	folder         string
+	logs           string
+	cleanup        atomic.Value
+	controls       string
+	autoInsert     atomic.Bool
+	insertInterval atomic.Pointer[insertInterval]
+	russian        atomic.Bool
 }
 type Status struct {
 	Folder string
@@ -70,6 +71,8 @@ func (a *App) startup(ctx context.Context) {
 	a.controls = filepath.Join(dir, "Battlestate Games", "Escape from Tarkov", "Settings", "Control.ini")
 	auto, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "auto-insert.txt"))
 	a.autoInsert.Store(err == nil && string(auto) == "on")
+	interval := readInsertInterval(a.config)
+	a.insertInterval.Store(&interval)
 	a.folder = filepath.Join(documents(), "Escape from Tarkov", "Screenshots")
 	a.logs = findLogs()
 	if s, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "logs.txt")); err == nil && filepath.IsAbs(string(s)) {
@@ -203,10 +206,11 @@ func (a *App) restart() {
 	a.done = done
 	runtime.EventsEmit(a.ctx, "cleanup", a.cleanupMode())
 	runtime.EventsEmit(a.ctx, "autoInsert", a.autoInsert.Load())
+	runtime.EventsEmit(a.ctx, "insertInterval", a.interval())
 	a.ocrTarget.Store(nil)
 	a.ocrResults = make(chan OCRResult, 16)
 	t := &tracker{ocrResults: a.ocrResults, dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes-ocr.json"), legacyStore: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
-		autoEnabled: a.canAutoInsert, pressInsert: sendGameInsert,
+		autoEnabled: a.canAutoInsert, pressInsert: sendGameInsert, interval: a.interval,
 		stopOCR: func() { a.ocrTarget.Store(nil) },
 		emit: func(key string, value any) {
 			if ctx.Err() == nil {

@@ -8,7 +8,7 @@ import {
   systemLanguage,
   localizeError,
 } from './i18n.mjs'
-import { BindingInfo, CleanupSettings, printWarning } from './screenshots.jsx'
+import { BindingInfo, CleanupSettings, InsertInterval, printWarning } from './screenshots.jsx'
 import {
   outcomes,
   defaultLabel,
@@ -333,6 +333,7 @@ function App() {
   const [binding, setBinding] = useState(null)
   const warnedBinding = useRef('')
   const [autoInsert, setAutoInsert] = useState(null)
+  const [interval, setIntervalRange] = useState(null)
   const [deadline, setDeadline] = useState(0)
   const [changingInsert, setChangingInsert] = useState(false)
   const [raid, setRaid] = useState(null)
@@ -345,8 +346,7 @@ function App() {
     )
     setLogRaids((current) => current.filter((r) => r.Start !== run.Start))
   })
-  // Experimental builds must not replace themselves with a stable release.
-  const update = useUpdates(native?.ConfigureOCR ? null : native)
+  const update = useUpdates(native)
   const [archive, setArchive] = useState(null)
   const detectedSide = (raid || archive)?.Side
   const autoSide = filters.autoSide && roles[detectedSide] ? detectedSide : null
@@ -642,6 +642,7 @@ function App() {
           warnedBinding.current = warning
         }),
         runtime.EventsOn('autoInsert', setAutoInsert),
+        runtime.EventsOn('insertInterval', setIntervalRange),
         runtime.EventsOn('nextInsert', (value) => {
           setNow(Date.now())
           setDeadline(value)
@@ -1252,10 +1253,19 @@ function App() {
             )}
             <p>
               {t(
-                'Только в рейде с активным окном EFT. Первое нажатие через 5–13 с, затем каждые 15–35 с.',
-                'Only during a raid while EFT is in focus. First press after 5–13 seconds, then every 15–35 seconds.',
+                'Только в рейде с активным окном EFT. Первое нажатие через 5–13 с.',
+                'Only during a raid while EFT is in focus. First press after 5–13 seconds.',
               )}
             </p>
+            {interval && (
+              <InsertInterval
+                value={interval}
+                save={async (min, max) => {
+                  await native.SetInsertInterval(min, max)
+                  setIntervalRange({ Min: min, Max: max })
+                }}
+              />
+            )}
             <p className="insertWarning">
               {t(
                 'Steam запрещает игровые макросы (п. 4.C). Автонажатия могут привести к ограничению аккаунта. Для Steam используй ручной Insert.',

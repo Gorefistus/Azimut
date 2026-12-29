@@ -2,13 +2,23 @@
 
 [← Back to the README](../README.md) · [Download Azimut](https://github.com/Gorefistus/Azimut/releases/latest)
 
-[Setup](#setup) · [Language](#language) · [Updates](#updates) · [HQ](#hq) · [Profiles](#profiles) · [Quests](#quests) · [History](#history) · [Heatmap](#heatmap) · [Local data](#local-data)
+[Setup](#setup) · [Live OCR](#live-ocr) · [Language](#language) · [Updates](#updates) · [HQ](#hq) · [Profiles](#profiles) · [Quests](#quests) · [History](#history) · [Heatmap](#heatmap) · [Local data](#local-data)
 
 ## Setup
 
 1. Open **Settings**. Look for **Logs connected** and check the screenshot folder. Azimut searches the Windows registry for EFT, including Steam installations. If it can't find the game, choose **EFT logs folder** and select the entire `Logs` folder containing the `log_…` subfolders. The default screenshot folder is `Documents\Escape from Tarkov\Screenshots`.
 2. At the start of a raid, Azimut opens the map named in the game log. Take a screenshot using EFT's built-in action. Use the key shown in the bottom bar. [Check the screenshot binding](#screenshot-key). Azimut gets your position and camera heading from the PNG filename. Screenshots from Steam and Windows Snipping Tool don't include that information.
 3. Click the crosshair on the right to zoom in and keep your arrow centered. Dragging the map turns off tracking. The arrow turns gray after 30 seconds. The dotted line connects known points in straight segments. Your position between screenshots is unknown.
+
+## Live OCR
+
+**Settings → EFT recognition · OCR** is on by default. Windows processes the game window on your PC. Azimut never uploads screenshots or frames. It discards each frame after reading it. Recognition can increase CPU usage, reduce FPS and cause stuttering. Turn OCR off if performance suffers. The map can still track your position from EFT screenshot filenames.
+
+1. Check **EFT language**. Azimut reads the language from EFT's `Game.ini`. You can choose English or Russian manually. Windows needs the corresponding OCR language pack.
+2. In a tracked raid, show the extraction list. Click a recognized name to locate it on the map. Amber markers indicate uncertain matches. Confirm requirements and timers in the game. A missing marker can mean OCR missed a name.
+3. After the raid, pause briefly on the outcome, kill list and statistics. Scroll long lists slowly. Azimut combines numbered rows with faction totals from combat statistics. Missing rows appear as counts without guessed names or weapons. HQ totals cover the raids with recognized data.
+
+**Borderless** mode reads the visible game window while EFT is in focus. Switching apps pauses capture. **Background** mode uses Windows Graphics Capture and may show a system border. The OCR process exits when the log indicates a return to the main menu. If this signal is missing, a ten-minute limit applies after raid end. The next tracked raid starts recognition again.
 
 ## Language
 
@@ -49,7 +59,11 @@ Cleanup applies only to fresh, recognized PNGs on a local fixed drive during a d
 
 **Automatic Insert** is off by default. The setting persists across restarts. Azimut only uses a standalone <kbd>Insert</kbd> binding. If it disappears or the controls file becomes unreadable, automatic input pauses. Azimut never presses a different screenshot key. On Steam, take screenshots manually. Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. The [map creators' terms](../public/map-terms.txt) also address automation scripts.
 
-When enabled, the first attempt follows the `GameStarted` log entry by a random 5–13 seconds. If that time has already passed, the countdown starts when you enable the feature. After each attempt, Azimut picks a new interval of 15–35 seconds. Click the × next to the countdown at the bottom of the map to turn it off.
+When enabled, the first attempt follows the `GameStarted` log entry by a random 5–13 seconds. If that time has already passed, the countdown starts when you enable the feature. By default, Azimut waits 15–35 seconds between subsequent attempts. Click the × next to the countdown at the bottom of the map to turn it off.
+
+Under **Settings → Screenshot interval**, enter whole seconds from 5 to 10,800 and click **Save**. Use **5** and **5** for a fixed five-second interval, or **8** and **20** to pick a new delay between eight and twenty seconds each time. Changing the range restarts a running repeat countdown. The initial delay stays at 5–13 seconds. Saving the interval leaves Automatic Insert on or off as you set it.
+
+![Screenshot interval settings](images/interval.png)
 
 Azimut needs an accessible screenshot folder and a detected active raid. It checks that EFT is in focus before each attempt. It skips the attempt if another window has focus or you're holding Shift, Ctrl, Alt, Win or Insert. The timer stops when the game signals the end of the raid. Log entries can arrive late, and the game may ignore an automated key press. The map only updates when a new screenshot has coordinates in its filename.
 
@@ -125,13 +139,13 @@ Press <kbd>Esc</kbd> to close the summary. To reopen it, click the chart icon in
 
 ## Raid outcomes
 
-In **History**, each route has an outcome selector on the right. You can also use it on the replay timeline. Azimut reads the result when the EFT error log contains a `NetworkGame.GameStopped received. ExitStatus` entry timestamped within the raid. Many game versions omit this entry. Seeing a results screen, disconnecting from a server or standing near an extract doesn't establish whether you died or extracted.
+In **History**, each route has an outcome selector on the right. You can also use it on the replay timeline. Azimut reads the result when the EFT error log contains a `NetworkGame.GameStopped received. ExitStatus` entry timestamped within the raid. Many game versions omit this entry. When the log has no result, Azimut tries to read the outcome badge using [live OCR](#live-ocr).
 
-Choose **Settings → Outcome if missing from log** to set a default for new raids. The initial setting is **Killed**. You can also choose **Survived**, **Run-through**, **Missing in action**, **Left raid**, **Transit**, **Disconnected** or **Unknown**. Choose **Unknown** to leave missing results unmarked.
+Choose **Settings → Fallback raid outcome** to set a default for new raids. The initial setting is **Killed**. You can also choose **Survived**, **Run-through**, **Missing in action**, **Left raid**, **Transit**, **Disconnected** or **Unknown**. Choose **Unknown** to leave missing results unmarked.
 
 Azimut records your preference when it detects the end of a raid, even if the summary is disabled or there are no screenshots. Changing this setting leaves previous raids alone. A star (\*) identifies a default in the summary, history, replay and HQ. These outcomes count toward the survival rate and heatmap under the same rules as other results.
 
-A later game log entry replaces a default. Manual corrections take priority over both. Select the first option in a raid's outcome menu to clear a manual correction. WebView2 stores defaults and manual corrections locally, separate from the result reported by EFT.
+Manual corrections have highest priority, followed by a confirmed log entry, the recognized outcome and finally the default. Select the first option in a raid's outcome menu to clear a manual correction. WebView2 stores defaults and manual corrections locally, separate from the result reported by EFT.
 
 ## History
 
@@ -149,23 +163,27 @@ In HQ, select a location with screenshots and click the expand icon. You can als
 
 ## Local data
 
-Azimut reads the EFT screenshot binding, logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. It doesn't analyze image content, read game memory or send your coordinates to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. Update checks go only to GitHub. Azimut sends no telemetry.
+Azimut reads the EFT screenshot binding, logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. Live OCR runs locally. Azimut never reads game memory or sends coordinates, screenshots or frames to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. Update checks go only to GitHub. Azimut sends no telemetry.
 
 Azimut stores these files under `%APPDATA%\AzimutCustoms`.
 
 | File | Contents |
 | --- | --- |
-| `routes.json` | Maps, modes, detected roles, timestamps and route points, including an unfinished raid |
+| `routes-ocr.json` | Routes and recognized raid data, including combat counters and kill rows. Images, player names and raw OCR text are discarded. |
+| `routes.json` | Earlier route archive. Azimut imports these routes and leaves the original file untouched. |
+| `insert-interval.json` | Minimum and maximum repeat delay for Automatic Insert |
 | `logs.txt`, `folder.txt` | Paths to the log and screenshot folders |
 | `cleanup.txt`, `auto-insert.txt` | Screenshot cleanup and Automatic Insert preferences |
 
-WebView2 stores filters, language preferences, viewing mode, default and manual raid outcomes and quest statuses locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes.json` may be your only copy of a route.
+The bundled OCR helper is unpacked on demand under `%LOCALAPPDATA%\AzimutCustoms\ocr` and checked against the embedded copy before use. You only need to download `Azimut.exe`.
+
+WebView2 stores OCR preferences, filters, language preferences, viewing mode, default and manual raid outcomes and quest statuses locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes-ocr.json` may be your only copy of a route.
 
 Battlestate Games has not confirmed permission for automated processing of logs and screenshot filenames. See the [EFT license agreement](https://www.escapefromtarkov.com/legals/license_agreement?lang=en).
 
 ## Building and testing
 
-On Windows x64 with Go 1.25.6 or later and Node.js 24, run `.\build.ps1` in PowerShell. The first build needs access to the npm registry and Go module downloads. The script tests map geometry, parsing and folder monitoring, then builds the executable. You don't need the Wails CLI.
+On Windows x64 with Go 1.25.6 or later, Node.js 24, .NET Framework 4.8 and the Windows 11 SDK, run `.\build.ps1` in PowerShell. The first build needs access to the npm registry and Go module downloads. The script tests map geometry, parsing and folder monitoring, then builds the executable. You don't need the Wails CLI.
 
 The executable icon lives in `azimut_windows_amd64.syso`. After updating `public/azimut.svg`, run `node scripts/icon.mjs` with Edge installed, then run `windres -I scripts -i scripts/azimut.rc -O coff -o azimut_windows_amd64.syso` with MinGW x64.
 
@@ -181,9 +199,10 @@ node tests/supplies.mjs
 node tests/language-updates.mjs
 node tests/screenshots.mjs
 node tests/outcomes.mjs
+node tests/ocr.mjs
 $env:GOCACHE = "$PWD\.work\gocache"
 $env:GOMODCACHE = "$PWD\.work\gomod"
 go test -tags "integration,desktop,production" -run TestDesktop -count=1 .
 ```
 
-The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The seventh covers raid defaults and late log entries. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.
+The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The seventh covers raid defaults and late log entries. The eighth checks both OCR languages, extract markers, combat reports and settings. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.

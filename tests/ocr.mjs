@@ -32,12 +32,18 @@ try {
       window.go = {
         main: {
           App: {
+            Version: async () => '1.3.0',
+            CheckForUpdates: async () => {
+              window.checkedWithOCR = true
+              return ''
+            },
             ConfigureOCR: async (mode, lang) => {
               window.config = [mode, lang]
             },
             Start: async () => {
               h.logs({ State: 'ready' })
               h.status({ State: 'ready' })
+              h.insertInterval({ Min: 15, Max: 35 })
               h.raid({ ...run })
               h.ocrState('live')
             },
@@ -88,12 +94,13 @@ try {
         'ВЫХОД@З Ворота а',
         'ВЫХОДИ Ворота у медицинской палатки',
         'ВЫХОДЕ Ворота во дворе',
-        'ПЕРЕХОДИ Переход на Лес',
+        navigator.language === 'en-US' ? 'TRANSIT01 Transit to Woods' : 'ПЕРЕХОДИ Переход на Лес',
       ]),
     )
     await page.locator('.extractsLive summary').click()
     assert.equal(await page.locator('.extractList [data-raid-exit=listed]').count(), 4)
     assert.equal(await page.locator('.extractList [data-raid-exit=possible]').count(), 1)
+    await page.locator('.raidBanner').waitFor({ state: 'detached', timeout: 8000 })
     await page.screenshot({ path: '.work/ocr-map-' + locale + '.png' })
     await page.locator('.extractList [data-raid-exit=listed]').first().click()
     await page.locator('.leaflet-popup').waitFor()
@@ -153,6 +160,8 @@ try {
       .locator('header button')
       .filter({ has: page.locator('svg.lucide-settings-2') })
       .click()
+    assert.equal(await page.evaluate(() => window.checkedWithOCR), true)
+    await page.locator('.insertInterval').screenshot({ path: '.work/interval-' + locale + '.png' })
     const toggle = page.locator('.ocrSettings [role=switch]')
     assert.equal(await toggle.getAttribute('aria-checked'), 'true')
     await page.locator('.ocrSettings select').first().selectOption('window')

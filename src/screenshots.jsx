@@ -3,6 +3,79 @@ import { AlertTriangle, Check, Keyboard, Trash2 } from 'lucide-react'
 import { t } from './i18n.mjs'
 import './screenshots.css'
 
+export function InsertInterval({ value, save }) {
+  const [min, setMin] = useState(String(value.Min))
+  const [max, setMax] = useState(String(value.Max))
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const valid = [min, max].every((v) => /^\d+$/.test(v) && +v >= 5 && +v <= 10800)
+  const changed = +min !== value.Min || +max !== value.Max
+  const error = !valid
+    ? t('Введи целые секунды от 5 до 10 800.', 'Enter whole seconds from 5 to 10,800.')
+    : +min > +max
+      ? t('Минимум больше максимума.', 'Minimum exceeds maximum.')
+      : ''
+  async function submit(event) {
+    event.preventDefault()
+    if (error || saving || !changed) return
+    setSaving(true)
+    setFailed(false)
+    try {
+      await save(+min, +max)
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <form className="insertInterval" onSubmit={submit} noValidate>
+      <strong>{t('Интервал между снимками', 'Screenshot interval')}</strong>
+      <div>
+        <label>
+          {t('Мин., с', 'Min, s')}
+          <input
+            type="number"
+            step="1"
+            min="5"
+            max="10800"
+            value={min}
+            disabled={saving}
+            onChange={(e) => setMin(e.target.value)}
+          />
+        </label>
+        <label>
+          {t('Макс., с', 'Max, s')}
+          <input
+            type="number"
+            step="1"
+            min="5"
+            max="10800"
+            value={max}
+            disabled={saving}
+            onChange={(e) => setMax(e.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={saving || !!error || !changed}>
+          {t('Сохранить', 'Save')}
+        </button>
+      </div>
+      {error || failed ? (
+        <p role="alert" className="insertWarning">
+          {error || t('Не удалось сохранить.', 'Could not save interval.')}
+        </p>
+      ) : (
+        <p>
+          {t(
+            'От 5 с. Одинаковые значения задают постоянный интервал.',
+            'Minimum 5 s. Set both values equal for a fixed interval.',
+          )}
+        </p>
+      )}
+    </form>
+  )
+}
+
 export function printWarning(binding) {
   const text = t(
     'Print Screen может открыть «Ножницы» Windows вместо снимка EFT.',
@@ -122,7 +195,9 @@ export function CleanupSettings({ mode, save }) {
           </p>
           <div>
             <button onClick={() => setConfirm(false)}>{t('Отмена', 'Cancel')}</button>
-            <button onClick={() => apply('delete')}>{t('Включить удаление', 'Enable deletion')}</button>
+            <button onClick={() => apply('delete')}>
+              {t('Включить удаление', 'Enable deletion')}
+            </button>
           </div>
         </div>
       )}
@@ -133,7 +208,10 @@ export function CleanupSettings({ mode, save }) {
       )}
       <p className={mode === 'delete' ? 'danger' : ''}>
         {mode === 'delete'
-          ? t('Без корзины. Удаление необратимо.', 'Bypasses the Recycle Bin. This cannot be undone.')
+          ? t(
+              'Без корзины. Удаление необратимо.',
+              'Bypasses the Recycle Bin. This cannot be undone.',
+            )
           : mode === 'off'
             ? t('Снимки остаются в папке EFT.', 'Screenshots stay in the EFT folder.')
             : null}

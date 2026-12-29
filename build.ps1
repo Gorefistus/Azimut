@@ -11,6 +11,8 @@ npm.cmd test
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 npm.cmd run build
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
+& "$PSScriptRoot\experiments\ocr\build.ps1" -WorkerOnly
+if ($LASTEXITCODE) { exit $LASTEXITCODE }
 go test ./...
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 go build -trimpath -tags 'desktop,production' -ldflags '-s -w -H windowsgui' -o build/Azimut.exe .

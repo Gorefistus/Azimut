@@ -82,3 +82,42 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.insertInterval {
+  margin: 12px 0;
+  padding: 12px;
+  background: #ffffff06;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.insertInterval > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.insertInterval label {
+  color: #b6c3c6;
+  font-size: 12px;
+}
+.insertInterval input,
+.insertInterval button {
+  height: 32px;
+  border-radius: 5px;
+  padding: 0 8px;
+}
+.insertInterval input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  background: #101518;
+  color: white;
+  border: 1px solid var(--edge);
+  font: inherit;
+  font-size: 14px;
+}
+.insertInterval button {
+  background: #ffbc6117;
+  color: var(--amber);
+}

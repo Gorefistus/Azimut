@@ -9,6 +9,56 @@ import (
 	"unsafe"
 )
 
+func TestInsertIntervalPreferences(t *testing.T) {
+	a := App{config: filepath.Join(t.TempDir(), "folder.txt")}
+	if readInsertInterval(a.config) != (insertInterval{15, 35}) {
+		t.Fatal("wrong upgrade defaults")
+	}
+	if err := a.SetInsertInterval(5, 5); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []insertInterval{{4, 6}, {9, 8}, {-1, 5}, {5, 10801}} {
+		if a.SetInsertInterval(invalid.Min, invalid.Max) == nil {
+			t.Fatal("accepted", invalid)
+		}
+	}
+	if got := readInsertInterval(a.config); got != (insertInterval{5, 5}) || a.interval() != got || a.autoInsert.Load() {
+		t.Fatal("changed saved interval or enabled Insert", got)
+	}
+	ctx := context.Background()
+	start := time.Now().Truncate(time.Millisecond)
+	attempts := 0
+	tr := tracker{state: "ready", currentSession: true, interval: a.interval,
+		autoEnabled: func() bool { return true },
+		pressInsert: func(context.Context, string, int64, func() bool) insertResult {
+			attempts++
+			return insertSent
+		}}
+	tr.log.raids = []*Raid{{Start: start.UnixMilli(), Map: "customs"}}
+	var plan insertSchedule
+	plan.update(ctx, &tr, true, start)
+	first := plan.next
+	plan.update(ctx, &tr, true, first)
+	if plan.next.Sub(first) != 5*time.Second || attempts != 1 {
+		t.Fatal("fixed interval", plan.next)
+	}
+	if err := a.SetInsertInterval(7, 11); err != nil {
+		t.Fatal(err)
+	}
+	now := first.Add(time.Second)
+	plan.update(ctx, &tr, true, now)
+	if attempts != 1 {
+		t.Fatal("editing the interval sent input")
+	}
+	for range 100 {
+		if gap := plan.next.Sub(now); gap < 7*time.Second || gap > 11*time.Second || gap%time.Second != 0 {
+			t.Fatal("custom seconds", gap)
+		}
+		now = plan.next
+		plan.update(ctx, &tr, true, now)
+	}
+}
+
 func TestInsertLoopWithFakeKeyboard(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "application_000.log")

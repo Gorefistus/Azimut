@@ -2,7 +2,10 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,6 +22,47 @@ import (
 // OCR shares the log tracker's lifetime, but never blocks it on image recognition.
 type ocrOptions struct{ mode, language string }
 type ocrWindow struct{ start, until int64 }
+
+// Keep the single-file updater compatible with installations before 1.3.
+//
+//go:embed build/ocr/ReadScreen.exe
+var readerImage []byte
+
+func installOCRReader(root string) (string, error) {
+	dir := filepath.Join(root, "AzimutCustoms", "ocr", fmt.Sprintf("%x", sha256.Sum256(readerImage)))
+	path := filepath.Join(dir, "ReadScreen.exe")
+	matches := func() bool {
+		f, err := os.Open(path)
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		data, err := io.ReadAll(io.LimitReader(f, int64(len(readerImage))+1))
+		return err == nil && bytes.Equal(data, readerImage)
+	}
+	if matches() {
+		return path, nil
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(dir, "reader-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(readerImage)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return "", err
+	}
+	if err = os.Rename(tmp.Name(), path); err != nil && !matches() {
+		return "", err
+	}
+	return path, nil
+}
 
 func (a *App) observeRaid(key string, value any) {
 	switch key {
@@ -86,7 +130,15 @@ type ocrReader struct {
 	output *bufio.Scanner
 }
 
-func newOCRReader(ctx context.Context, exe, lang, mode string) (*ocrReader, error) {
+func newOCRReader(ctx context.Context, lang, mode string) (*ocrReader, error) {
+	root, err := os.UserCacheDir()
+	if err != nil {
+		return nil, err
+	}
+	exe, err := installOCRReader(root)
+	if err != nil {
+		return nil, err
+	}
 	args := []string{"--live", lang, "--no-preview"}
 	if mode == "window" {
 		args = append(args, "--wgc")
@@ -140,11 +192,6 @@ func (worker *ocrReader) next(results bool) (string, string) {
 }
 
 func (a *App) watchOCR(ctx context.Context) {
-	exe, err := os.Executable()
-	if err != nil {
-		return
-	}
-	exe = filepath.Join(filepath.Dir(exe), "ReadScreen.exe")
 	var worker *ocrReader
 	defer func() { worker.close() }()
 	var used *ocrOptions
@@ -184,7 +231,8 @@ func (a *App) watchOCR(ctx context.Context) {
 			if language == "auto" {
 				language = a.ocrLanguage()
 			}
-			worker, err = newOCRReader(ctx, exe, language, settings.mode)
+			var err error
+			worker, err = newOCRReader(ctx, language, settings.mode)
 			if err != nil {
 				send("missing")
 				wait(2 * time.Second)
