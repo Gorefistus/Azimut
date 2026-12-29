@@ -32,12 +32,17 @@
 1. Download [Azimut.exe](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut.exe) or extract the [ZIP](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut-windows-x64.zip). You need **Windows x64** and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Maps and quest data come with the app.
 2. Run `Azimut.exe`. Press <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>←</kbd> or <kbd>→</kbd> to move the window to your second monitor. Press <kbd>F11</kbd> for full screen.
 3. Open **Settings** and look for **Logs connected**. If Azimut can't find the game, select the `Logs` folder in your EFT installation. Check the screenshot folder too. The default is `Documents\Escape from Tarkov\Screenshots`.
-4. In EFT's controls, bind the in-game screenshot action to <kbd>Insert</kbd>. Press it during a raid. Azimut reads coordinates from the **PNG filename**. Steam screenshots and Windows Snipping Tool captures lack those coordinates.
+4. Press the EFT screenshot key shown at the bottom of the map. **Settings → EFT screenshot** lists all bindings. If <kbd>Print Screen</kbd> opens Windows Snipping Tool, use the alternative shown or assign a different key in EFT. Azimut reads coordinates from the **PNG filename**. Steam screenshots and Windows Snipping Tool captures lack those coordinates.
 
 > [!IMPORTANT]
-> **Recycle screenshots after saving** is on by default. To keep the originals, turn it off before your first screenshot. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
+> **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.1.0
+## What's new in 1.2.0
+
+- **Screenshot shortcuts.** Azimut reads the saved EFT bindings, warns about Print Screen and suggests an alternative when available. [Check your key](docs/guide.md#screenshot-key)
+- **Three cleanup choices.** Keep new screenshots, recycle them or permanently delete them after recording the route point. Earlier cleanup settings carry over.
+
+## Language and updates
 
 - **English and Russian.** Azimut uses Russian if your Windows display language is Russian and English otherwise. Switch languages between raids under **Settings → Language**.
 - **In-app updates.** Azimut checks GitHub Releases on startup and every six hours. You can also check in **Settings**. Prompts wait until you're out of the raid. You choose when to download. [How updates work](docs/guide.md#updates)
@@ -56,10 +61,10 @@ Azimut tracks **PvE, PvP and seasonal PvP** separately. By default, it detects y
 
 ## Privacy and game rules
 
-Your routes and settings stay on your PC. Azimut reads game logs, PNG filenames and file modification times. It doesn't analyze image content, read game memory or send coordinates to a server. Update checks go to GitHub. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
+Your routes and settings stay on your PC. Azimut reads the screenshot binding, game logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. It doesn't analyze image content, read game memory or send coordinates to a server. Update checks go to GitHub. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
 
 > [!WARNING]
-> **Automatic Insert is off by default.** Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. On Steam, press Insert manually.
+> **Automatic Insert is off by default.** Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. On Steam, take screenshots manually.
 >
 > The [map creators' terms](public/map-terms.txt) explicitly mention automation scripts. Permission to use the maps with Automatic Insert is unconfirmed. We recommend taking screenshots manually.
 >

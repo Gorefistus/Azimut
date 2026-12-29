@@ -321,7 +321,7 @@ type tracker struct {
 	emit              func(string, any)
 	state             string
 	savedErr          error
-	cleanup           func() bool
+	cleanup           func() string
 }
 type LogStatus struct{ Folder, State string }
 
@@ -620,11 +620,16 @@ func (t *tracker) run(ctx context.Context) {
 	type event struct {
 		key   string
 		value any
+		plan  shotCleanup
 	}
 	queue := make(chan event, 32)
 	go watch(ctx, t.shots, func(k string, v any) {
+		var plan shotCleanup
+		if k == "shot" {
+			plan = t.prepareCleanup(v.(screenshot))
+		}
 		select {
-		case queue <- event{k, v}:
+		case queue <- event{k, v, plan}:
 		case <-ctx.Done():
 		}
 	})
@@ -677,8 +682,8 @@ func (t *tracker) run(ctx context.Context) {
 				continue
 			}
 			t.emit("shot", fix.Position)
-			if saved && t.cleanup != nil && t.cleanup() {
-				t.recycleShot(ctx, shot)
+			if saved {
+				t.cleanShot(ctx, shot, e.plan)
 			}
 			// A delayed file operation must not dispatch input before
 			// the next log check.

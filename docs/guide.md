@@ -7,7 +7,7 @@
 ## Setup
 
 1. Open **Settings**. Look for **Logs connected** and check the screenshot folder. Azimut searches the Windows registry for EFT, including Steam installations. If it can't find the game, choose **EFT logs folder** and select the entire `Logs` folder containing the `log_…` subfolders. The default screenshot folder is `Documents\Escape from Tarkov\Screenshots`.
-2. At the start of a raid, Azimut opens the map named in the game log. Take a screenshot using EFT's built-in action. You can bind it to <kbd>Insert</kbd>. Azimut gets your position and camera heading from the PNG filename. Screenshots from Steam and Windows Snipping Tool don't include that information.
+2. At the start of a raid, Azimut opens the map named in the game log. Take a screenshot using EFT's built-in action. Use the key shown in the bottom bar. [Check the screenshot binding](#screenshot-key). Azimut gets your position and camera heading from the PNG filename. Screenshots from Steam and Windows Snipping Tool don't include that information.
 3. Click the crosshair on the right to zoom in and keep your arrow centered. Dragging the map turns off tracking. The arrow turns gray after 30 seconds. The dotted line connects known points in straight segments. Your position between screenshots is unknown.
 
 ## Language
@@ -22,15 +22,32 @@ Starting in version 1.1.0, Azimut checks GitHub Releases on startup and every si
 
 Select **Update and restart** to begin the download. Azimut compares the downloaded executable's SHA-256 checksum with the digest GitHub publishes for the release asset. After a successful check, Azimut replaces its executable and restarts. The previous executable stays beside the app with the suffix `.azimut-previous`. If Windows fails to launch the new executable, Azimut tries to restore the previous one. Your settings and routes stay in [local storage](#local-data).
 
+## Screenshot key
+
+Open **Settings → EFT screenshot** to see the shortcuts saved in `%APPDATA%\Battlestate Games\Escape from Tarkov\Settings\Control.ini`. Azimut reads the `MakeScreenshot` entry every three seconds. If the file is missing or unreadable, check your key in EFT. Azimut never writes to the game's settings.
+
+The default <kbd>Print Screen</kbd> binding may open Windows Snipping Tool. The warning appears when the key is bound in EFT, even if Windows interception is disabled. The bottom bar prefers another assigned shortcut, such as <kbd>Insert</kbd>. You can also change the Print Screen shortcut in [Windows keyboard settings](https://support.microsoft.com/en-us/accessibility/windows/make-your-mouse-keyboard-and-other-input-devices-easier-to-use).
+
 ## Screenshot cleanup
 
-**Recycle screenshots after saving** is on by default. To keep the originals, turn it off in **Settings** before taking screenshots. Azimut remembers your choice.
+In **Settings → After saving a point**, choose what happens to new raid screenshots. The switches are mutually exclusive. Your choice persists across restarts.
 
-Cleanup applies only to new PNGs that Azimut recognizes in the watched folder during a detected raid. Azimut saves the point to disk first, waits for EFT to finish writing the PNG, then asks Windows to move the file to the Recycle Bin on the local drive. If saving the route fails, the file stays in place. Restoring history and importing screenshots manually leave the originals untouched. Azimut never empties the Recycle Bin.
+| What you want | Setting |
+| --- | --- |
+| Keep the original PNGs | Leave both switches off. |
+| Move screenshots to the Windows Recycle Bin | Turn on **Recycle screenshots after saving**. This is the default for new installs. |
+| Delete screenshots without using the Recycle Bin | Turn on **Delete screenshots permanently**, then select **Enable deletion**. This is off by default. |
+
+> [!WARNING]
+> Permanent deletion cannot be undone through the Recycle Bin. It applies to future screenshots. Switching back does not restore deleted files.
+
+<img src="images/screenshots.png" width="348" alt="EFT screenshot keys and the confirmation prompt for permanent deletion">
+
+Cleanup applies only to fresh, recognized PNGs on a local fixed drive during a detected raid. Azimut saves the point to disk first and waits for EFT to close the file. Permanent deletion checks the file identity, PNG signature and final chunk. If saving the route fails, the file stays in place. Old screenshots, restored history and manual imports are excluded. Azimut never empties the Recycle Bin or switches to permanent deletion when recycling fails.
 
 ## Automatic Insert
 
-**Automatic Insert** is off by default. The setting persists across restarts. On Steam, press Insert manually. Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. The [map creators' terms](../public/map-terms.txt) also address automation scripts.
+**Automatic Insert** is off by default. The setting persists across restarts. Azimut only uses a standalone <kbd>Insert</kbd> binding. If it disappears or the controls file becomes unreadable, automatic input pauses. Azimut never presses a different screenshot key. On Steam, take screenshots manually. Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. The [map creators' terms](../public/map-terms.txt) also address automation scripts.
 
 When enabled, the first attempt follows the `GameStarted` log entry by a random 5–13 seconds. If that time has already passed, the countdown starts when you enable the feature. After each attempt, Azimut picks a new interval of 15–35 seconds. Click the × next to the countdown at the bottom of the map to turn it off.
 
@@ -128,7 +145,7 @@ In HQ, select a location with screenshots and click the expand icon. You can als
 
 ## Local data
 
-Azimut reads logs, PNG filenames and file modification times. It doesn't analyze image content, read game memory or send your coordinates to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. Update checks go only to GitHub. Azimut sends no telemetry.
+Azimut reads the EFT screenshot binding, logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. It doesn't analyze image content, read game memory or send your coordinates to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. Update checks go only to GitHub. Azimut sends no telemetry.
 
 Azimut stores these files under `%APPDATA%\AzimutCustoms`.
 
@@ -158,9 +175,10 @@ node tests/raids.mjs
 node tests/hq.mjs
 node tests/supplies.mjs
 node tests/language-updates.mjs
+node tests/screenshots.mjs
 $env:GOCACHE = "$PWD\.work\gocache"
 $env:GOMODCACHE = "$PWD\.work\gomod"
 go test -tags "integration,desktop,production" -run TestDesktop -count=1 .
 ```
 
-The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.
+The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.

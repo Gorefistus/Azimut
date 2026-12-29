@@ -35,7 +35,8 @@ type App struct {
 	config     string
 	folder     string
 	logs       string
-	recycle    atomic.Bool
+	cleanup    atomic.Value
+	controls   string
 	autoInsert atomic.Bool
 	russian    atomic.Bool
 }
@@ -62,7 +63,8 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	dir, _ := os.UserConfigDir()
 	a.config = filepath.Join(dir, "AzimutCustoms", "folder.txt")
-	a.recycle.Store(readCleanup(a.config))
+	a.cleanup.Store(readCleanup(a.config))
+	a.controls = filepath.Join(dir, "Battlestate Games", "Escape from Tarkov", "Settings", "Control.ini")
 	auto, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "auto-insert.txt"))
 	a.autoInsert.Store(err == nil && string(auto) == "on")
 	a.folder = filepath.Join(documents(), "Escape from Tarkov", "Screenshots")
@@ -77,35 +79,66 @@ func (a *App) startup(ctx context.Context) {
 
 func (a *App) Parse(name string) (Position, error) { return parsePosition(name) }
 
-func readCleanup(config string) bool {
+const (
+	keepShots    = "off"
+	recycleShots = "on" // Retain the old boolean preference on upgrades.
+	deleteShots  = "delete"
+)
+
+func readCleanup(config string) string {
 	data, err := os.ReadFile(filepath.Join(filepath.Dir(config), "cleanup.txt"))
-	return os.IsNotExist(err) || err == nil && string(data) == "on"
+	if os.IsNotExist(err) {
+		return recycleShots
+	}
+	if err == nil && (string(data) == recycleShots || string(data) == deleteShots) {
+		return string(data)
+	}
+	return keepShots
 }
 
-func (a *App) SetCleanup(enabled bool) error {
-	return a.setPreference("cleanup.txt", &a.recycle, enabled)
+func (a *App) cleanupMode() string {
+	if mode, ok := a.cleanup.Load().(string); ok {
+		return mode
+	}
+	return keepShots
+}
+
+func (a *App) SetCleanup(mode string) error {
+	if mode != keepShots && mode != recycleShots && mode != deleteShots {
+		return fmt.Errorf("unknown screenshot cleanup mode")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.writePreference("cleanup.txt", mode); err != nil {
+		return err
+	}
+	a.cleanup.Store(mode)
+	return nil
 }
 
 func (a *App) SetAutoInsert(enabled bool) error {
-	return a.setPreference("auto-insert.txt", &a.autoInsert, enabled)
-}
-
-func (a *App) setPreference(file string, flag *atomic.Bool, enabled bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	dir := filepath.Dir(a.config)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+	if enabled && !readShotBinding(a.controls).Insert {
+		return fmt.Errorf("Insert is not bound to EFT screenshots")
 	}
 	value := "off"
 	if enabled {
 		value = "on"
 	}
-	if err := os.WriteFile(filepath.Join(dir, file), []byte(value), 0600); err != nil {
+	if err := a.writePreference("auto-insert.txt", value); err != nil {
 		return err
 	}
-	flag.Store(enabled)
+	a.autoInsert.Store(enabled)
 	return nil
+}
+
+func (a *App) writePreference(file, value string) error {
+	dir := filepath.Dir(a.config)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, file), []byte(value), 0600)
 }
 
 func (a *App) ChooseFolder() error {
@@ -165,10 +198,10 @@ func (a *App) restart() {
 	a.stop = cancel
 	done := make(chan struct{})
 	a.done = done
-	runtime.EventsEmit(a.ctx, "cleanup", a.recycle.Load())
+	runtime.EventsEmit(a.ctx, "cleanup", a.cleanupMode())
 	runtime.EventsEmit(a.ctx, "autoInsert", a.autoInsert.Load())
-	t := &tracker{dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.recycle.Load,
-		autoEnabled: a.autoInsert.Load, pressInsert: sendGameInsert,
+	t := &tracker{dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
+		autoEnabled: a.canAutoInsert, pressInsert: sendGameInsert,
 		emit: func(key string, value any) {
 			if ctx.Err() == nil {
 				switch key {
@@ -180,6 +213,7 @@ func (a *App) restart() {
 				runtime.EventsEmit(a.ctx, key, value)
 			}
 		}}
+	go a.watchBindings(ctx)
 	go func() { defer close(done); t.run(ctx) }()
 }
 

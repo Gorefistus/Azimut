@@ -25,7 +25,7 @@ func TestKeepUnsavedScreenshot(t *testing.T) {
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
 	events := make(chan string, 16)
-	tr := tracker{dir: dir, shots: dir, store: archive, cleanup: func() bool { t.Error("cleanup called despite failed save"); return false }, emit: func(k string, v any) { events <- k }}
+	tr := tracker{dir: dir, shots: dir, store: archive, cleanup: func() string { return deleteShots }, emit: func(k string, v any) { events <- k }}
 	go func() { defer close(done); tr.run(ctx) }()
 	wait := func(key string) {
 		timer := time.NewTimer(4 * time.Second)
@@ -43,10 +43,11 @@ func TestKeepUnsavedScreenshot(t *testing.T) {
 	}
 	wait("status")
 	png := filepath.Join(dir, time.Now().Format("2006-01-02[15-04]")+example[17:])
-	if err := os.WriteFile(png, []byte("sample"), 0600); err != nil {
+	if err := os.WriteFile(png, testScreenshot(t), 0600); err != nil {
 		t.Fatal(err)
 	}
 	wait("shot")
+	time.Sleep(350 * time.Millisecond)
 	cancel()
 	<-done
 	if data, err := os.ReadFile(archive); err != nil || string(data) != "damaged" {
@@ -190,13 +191,16 @@ func TestLocalReplay(t *testing.T) {
 
 func TestCleanupSetting(t *testing.T) {
 	app := App{config: filepath.Join(t.TempDir(), "folder.txt")}
-	if !readCleanup(app.config) {
+	if readCleanup(app.config) != recycleShots {
 		t.Fatal("cleanup default")
 	}
-	for _, enabled := range []bool{false, true} {
-		if err := app.SetCleanup(enabled); err != nil || readCleanup(app.config) != enabled || app.recycle.Load() != enabled {
-			t.Fatal(enabled, err)
+	for _, mode := range []string{keepShots, recycleShots, deleteShots, keepShots} {
+		if err := app.SetCleanup(mode); err != nil || readCleanup(app.config) != mode || app.cleanupMode() != mode {
+			t.Fatal(mode, err)
 		}
+	}
+	if app.SetCleanup("invalid") == nil || app.cleanupMode() != keepShots {
+		t.Fatal("invalid setting")
 	}
 	now := time.Now()
 	pos, _ := parsePosition(example)

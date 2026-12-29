@@ -8,10 +8,12 @@ import {
   systemLanguage,
   localizeError,
 } from './i18n.mjs'
+import { BindingInfo, CleanupSettings, printWarning } from './screenshots.jsx'
 import { useUpdates, UpdateSettings, UpdatePrompt } from './update.jsx'
 import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  AlertTriangle,
   History,
   LayoutDashboard,
   Flame,
@@ -197,8 +199,8 @@ function RaidReport({ run, manual, change, close, review, home }) {
           ) : (
             <p>
               {t(
-                'Для записи маршрута сделай снимок в игре клавишей Insert.',
-                'Press Insert in the game to record a point on your route.',
+                'Для записи маршрута используй встроенную команду снимка экрана EFT.',
+                'Use the in-game EFT screenshot action to record a point on your route.',
               )}
             </p>
           )}
@@ -300,7 +302,8 @@ function App() {
       return updated
     })
   const [cleanup, setCleanup] = useState(null)
-  const [saving, setSaving] = useState(false)
+  const [binding, setBinding] = useState(null)
+  const warnedBinding = useRef('')
   const [autoInsert, setAutoInsert] = useState(null)
   const [deadline, setDeadline] = useState(0)
   const [changingInsert, setChangingInsert] = useState(false)
@@ -588,6 +591,12 @@ function App() {
       off.push(
         runtime.EventsOn('status', setStatus),
         runtime.EventsOn('cleanup', setCleanup),
+        runtime.EventsOn('shotBinding', (value) => {
+          setBinding(value)
+          const warning = value?.PrintScreen ? printWarning(value) : ''
+          if (warning && warning !== warnedBinding.current) message(warning)
+          warnedBinding.current = warning
+        }),
         runtime.EventsOn('autoInsert', setAutoInsert),
         runtime.EventsOn('nextInsert', (value) => {
           setNow(Date.now())
@@ -1124,12 +1133,21 @@ function App() {
               </p>
             )}
             <hr />
+            <BindingInfo binding={binding} />
+            <CleanupSettings
+              mode={cleanup}
+              save={async (mode) => {
+                await native.SetCleanup(mode)
+                setCleanup(mode)
+              }}
+            />
+            <hr />
             <button
               type="button"
               className="row"
               role="switch"
               aria-checked={!!autoInsert}
-              disabled={autoInsert === null || changingInsert}
+              disabled={autoInsert === null || changingInsert || (!autoInsert && !binding?.Insert)}
               onClick={() => changeInsert(!autoInsert)}
             >
               {t('Автообновление по Insert', 'Automatic Insert')}
@@ -1137,48 +1155,24 @@ function App() {
                 {autoInsert && <Check size={14} strokeWidth={3} />}
               </i>
             </button>
+            {!binding?.Insert && (
+              <p className="insertWarning">
+                {t(
+                  'Автонажатие приостановлено. Для него нужна отдельная клавиша Insert в настройках снимка EFT.',
+                  'Automatic input is paused. Bind Insert by itself to the EFT screenshot action to use it.',
+                )}
+              </p>
+            )}
             <p>
               {t(
-                'Только в рейде с активным окном EFT. Первое нажатие через 5–13 с, затем каждые 15–35 с. Назначь Insert на снимок экрана в игре.',
-                'Only during a raid while EFT is in focus. First press after 5–13 seconds, then every 15–35 seconds. Bind Insert to the in-game screenshot action.',
+                'Только в рейде с активным окном EFT. Первое нажатие через 5–13 с, затем каждые 15–35 с.',
+                'Only during a raid while EFT is in focus. First press after 5–13 seconds, then every 15–35 seconds.',
               )}
             </p>
             <p className="insertWarning">
               {t(
                 'Steam запрещает игровые макросы (п. 4.C). Автонажатия могут привести к ограничению аккаунта. Для Steam используй ручной Insert.',
                 'Steam prohibits gameplay macros (section 4.C). Automatic key presses may result in account restrictions. On Steam, press Insert manually.',
-              )}
-            </p>
-            <hr />
-            <button
-              type="button"
-              className="row cleanup"
-              role="switch"
-              aria-checked={!!cleanup}
-              disabled={cleanup === null || saving}
-              onClick={async () => {
-                setSaving(true)
-                try {
-                  await native.SetCleanup(!cleanup)
-                  setCleanup(!cleanup)
-                } catch {
-                  message(
-                    t('Не удалось сохранить настройку снимков', 'Could not save screenshot settings'),
-                  )
-                } finally {
-                  setSaving(false)
-                }
-              }}
-            >
-              {t('Снимки в корзину после записи', 'Recycle screenshots after saving')}
-              <i className={cleanup ? 'checked' : ''}>
-                {cleanup && <Check size={14} strokeWidth={3} />}
-              </i>
-            </button>
-            <p>
-              {t(
-                'Только новые PNG из текущего рейда, когда точка уже сохранена в истории. Старые снимки и ручной импорт останутся на диске.',
-                'Only new PNGs from this raid are recycled, once the point is saved to history. Older screenshots and manual imports stay on disk.',
               )}
             </p>
             <hr />
@@ -1262,8 +1256,8 @@ function App() {
             <input id="upload" type="file" accept=".png" multiple hidden onChange={openShots} />
             <p>
               {t(
-                'Сделай снимок в игре клавишей Insert. Позиция и направление берутся из имени PNG. Новая точка появляется только при следующем снимке.',
-                'Press Insert in the game. Azimut reads your position and heading from the PNG filename. Each new screenshot adds a point.',
+                'Используй команду снимка экрана EFT. Позиция и направление берутся из имени PNG. Новая точка появляется только при следующем снимке.',
+                'Use the EFT screenshot action. Azimut reads your position and heading from the PNG filename. Each new screenshot adds a point.',
               )}
             </p>
             <p>
@@ -1466,7 +1460,11 @@ function App() {
             </button>
           </div>
         ) : (
-          <button className="instruction" onClick={() => toggle('settings')}>
+          <button
+            className="instruction"
+            title={binding?.PrintScreen ? printWarning(binding) : binding?.Keys?.join(' / ')}
+            onClick={() => toggle('settings')}
+          >
             <Camera size={16} />
             {!native ? (
               t('Для отслеживания рейда запусти Azimut.exe', 'Run Azimut.exe to track a raid')
@@ -1475,7 +1473,16 @@ function App() {
                 {logs.State !== 'ready' && !raid
                   ? t('Проверь папку логов · ', 'Check logs folder · ')
                   : ''}
-                {t('Снимок в игре', 'In-game screenshot')} <kbd>Insert</kbd>
+                {t('Снимок в игре', 'In-game screenshot')}
+                {binding?.Preferred ? (
+                  <kbd>{binding.Preferred}</kbd>
+                ) : (
+                  binding &&
+                  (binding.Known ? t('Не назначен', 'Unbound') : t('Проверь клавишу', 'Check binding'))
+                )}
+                {binding?.PrintScreen && (
+                  <AlertTriangle className="bindAlert" size={15} aria-label={printWarning(binding)} />
+                )}
               </>
             ) : (
               <>
@@ -1484,7 +1491,7 @@ function App() {
             )}
           </button>
         )}
-        {autoInsert && raid && (
+        {autoInsert && binding?.Insert && raid && (
           <button
             className="stopInsert"
             title={t('Отключить автонажатие Insert', 'Turn off automatic Insert')}

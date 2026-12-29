@@ -1,0 +1,84 @@
+.shotBinding b,
+.shotBinding > div,
+.shotBinding .printWarning,
+.deleteConfirm strong,
+.deleteConfirm > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shotBinding > div {
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.shotBinding kbd,
+.instruction kbd {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.shotBinding .preferred {
+  color: #81e7c4;
+  border-color: #427767;
+  background: #213732;
+}
+.shotBinding .printWarning,
+.deleteConfirm {
+  align-items: flex-start;
+  margin: 9px 0;
+  padding: 10px;
+  border-radius: 7px;
+  background: #ffbe5510;
+  color: #ffd18e;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.printWarning svg {
+  flex: none;
+  margin-top: 1px;
+}
+.deleteConfirm {
+  background: #f2796812;
+}
+.deleteConfirm strong,
+.shotCleanup .danger,
+.shotCleanup [role='alert'],
+.shotCleanup .permanent[aria-checked='true'] {
+  color: #ffa392;
+}
+.deleteConfirm button {
+  background: #374144;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.deleteConfirm button:last-child {
+  color: #ffb4a8;
+  background: #5b302c;
+}
+.deleteConfirm > div {
+  justify-content: flex-end;
+}
+.shotCleanup p:empty {
+  display: none;
+}
+.shotCleanup .permanent .checked {
+  background: #ff9e8d;
+}
+.shotCleanup .row {
+  gap: 6px;
+  padding: 0;
+  text-align: left;
+}
+.shotCleanup .row i {
+  flex-shrink: 0;
+}
+.instruction .bindAlert {
+  color: var(--amber);
+  flex: none;
+}
+.instruction kbd {
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

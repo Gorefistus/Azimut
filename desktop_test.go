@@ -35,7 +35,7 @@ func TestDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := &App{folder: dir, logs: dir, config: filepath.Join(dir, "folder.txt")}
-	app.recycle.Store(true)
+	app.cleanup.Store(recycleShots)
 	testImage := filepath.Join(dir, time.Now().Format("2006-01-02[15-04]")+example[17:])
 	passed := make(chan bool, 1)
 	err := wails.Run(&options.App{
@@ -70,7 +70,7 @@ func TestDesktop(t *testing.T) {
      if(stage===2 && !pos && source.includes(ru()?'Между рейдами':'Between raids')&&document.querySelector('.report[open] .outcome.Survived')){stage++;document.querySelector('.report [title="Закрыть итоги"], .report [title="Close summary"]').click()}
      if(stage===3 && !document.querySelector('.report')){stage++;document.querySelector('[title="История рейдов"], [title="Raid history"]').click()}
      if(stage===4 && document.querySelector('.historyRow .outcome.Survived')){stage++;document.querySelector('.past').click()}
-     if(stage===5 && scav && pos && source.includes('Архив')){
+     if(stage===5 && scav && pos && source.includes(ru()?'Архив':'History')){
        clearInterval(poll);window.runtime.EventsEmit('test:pass')
      }
     },100);

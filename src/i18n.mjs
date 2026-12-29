@@ -24,6 +24,10 @@ export const languageName = { en: 'English', ru: 'Русский' }
 
 const errors = new Map([
   [
+    'Точка сохранена. Не удалось безвозвратно удалить снимок.',
+    'Point saved. Could not permanently delete the screenshot.',
+  ],
+  [
     'Windows не приняла Insert. Автоснимки приостановлены до следующего рейда.',
     'Windows rejected Insert. Automatic screenshots are paused until the next raid.',
   ],

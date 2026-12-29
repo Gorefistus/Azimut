@@ -15,7 +15,7 @@ import (
 )
 
 // A copied file can trigger the same Create event as a new EFT screenshot.
-// Keep old, unrecognised and manually imported files out of the recycle path.
+// Keep old, unrecognised and manually imported files out of both cleanup modes.
 func freshShot(s screenshot) bool {
 	if filepath.Base(s.name) != s.name {
 		return false
@@ -37,57 +37,142 @@ func freshShot(s screenshot) bool {
 	return false
 }
 
-func (t *tracker) recycleShot(ctx context.Context, s screenshot) {
-	if !freshShot(s) || time.Since(time.UnixMilli(s.At)).Abs() > 30*time.Second {
+// Record the identity before queueing work. A mode change or a replacement
+// with the same name must never turn a pending action into a permanent delete.
+type shotCleanup struct {
+	mode  string
+	first windows.ByHandleFileInformation
+}
+
+func (t *tracker) prepareCleanup(s screenshot) shotCleanup {
+	if t.cleanup == nil || !freshShot(s) || time.Since(time.UnixMilli(s.At)).Abs() > 30*time.Second {
+		return shotCleanup{}
+	}
+	mode := t.cleanup()
+	if mode != deleteShots && mode != recycleShots {
+		return shotCleanup{}
+	}
+	path := filepath.Join(t.shots, s.name)
+	if !localShotPath(path) {
+		return shotCleanup{}
+	}
+	ptr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return shotCleanup{}
+	}
+	h, err := windows.CreateFile(ptr, windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return shotCleanup{}
+	}
+	defer windows.CloseHandle(h)
+	plan := shotCleanup{mode: mode}
+	if windows.GetFileInformationByHandle(h, &plan.first) != nil || plan.first.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+		return shotCleanup{}
+	}
+	return plan
+}
+
+func (t *tracker) cleanShot(ctx context.Context, s screenshot, plan shotCleanup) {
+	if plan.mode != deleteShots && plan.mode != recycleShots {
 		return
 	}
 	path := filepath.Join(t.shots, s.name)
-	first, err := os.Lstat(path)
-	if err != nil || !first.Mode().IsRegular() {
+	ptr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
 		return
 	}
-	// Wait for EFT to close its writer. Never fall back to permanent deletion.
+	access := uint32(windows.GENERIC_READ)
+	if plan.mode == deleteShots {
+		access |= windows.DELETE
+	}
 	for i := 0; i < 10; i++ {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(200 * time.Millisecond):
 		}
-		if !t.cleanup() {
+		if t.cleanup() != plan.mode {
 			return
 		}
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || !os.SameFile(first, info) {
-			return
-		}
-		if info.Size() == 0 {
+		h, err := windows.CreateFile(ptr, access, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		if err != nil {
 			continue
 		}
-		ptr, err := windows.UTF16PtrFromString(path)
-		if err != nil {
+		var info windows.ByHandleFileInformation
+		if windows.GetFileInformationByHandle(h, &info) != nil ||
+			info.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+			info.VolumeSerialNumber != plan.first.VolumeSerialNumber ||
+			info.FileIndexHigh != plan.first.FileIndexHigh || info.FileIndexLow != plan.first.FileIndexLow ||
+			info.CreationTime != plan.first.CreationTime {
+			windows.CloseHandle(h)
+			return
+		}
+		if info.FileSizeHigh == 0 && info.FileSizeLow == 0 {
+			windows.CloseHandle(h)
+			continue
+		}
+		if plan.mode == deleteShots {
+			// Delete through the verified, exclusive handle. Never re-open by name.
+			file := os.NewFile(uintptr(h), path)
+			if !completePNG(file) {
+				file.Close()
+				continue
+			}
+			if ctx.Err() != nil || t.cleanup() != deleteShots {
+				file.Close()
+				return
+			}
+			disposition := [4]byte{1}
+			err = windows.SetFileInformationByHandle(h, windows.FileDispositionInfo, &disposition[0], uint32(len(disposition)))
+			closed := file.Close()
+			if err == nil && closed == nil {
+				return
+			}
 			break
 		}
-		h, err := windows.CreateFile(ptr, windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
-		if err != nil {
-			continue
-		}
 		windows.CloseHandle(h)
+		if ctx.Err() != nil || t.cleanup() != recycleShots {
+			return
+		}
 		if recycleFile(path) {
 			return
 		}
 		break
 	}
-	t.emit("invalid", "Точка сохранена. Не удалось отправить снимок в корзину.")
+	if plan.mode == deleteShots {
+		t.emit("invalid", "Точка сохранена. Не удалось безвозвратно удалить снимок.")
+	} else {
+		t.emit("invalid", "Точка сохранена. Не удалось отправить снимок в корзину.")
+	}
+}
+
+// Only check the PNG signature and final IEND chunk. No image decoding.
+func completePNG(f *os.File) bool {
+	info, err := f.Stat()
+	if err != nil || info.Size() < 45 {
+		return false
+	}
+	var start [8]byte
+	var end [12]byte
+	if _, err = f.ReadAt(start[:], 0); err != nil || string(start[:]) != "\x89PNG\r\n\x1a\n" {
+		return false
+	}
+	_, err = f.ReadAt(end[:], info.Size()-12)
+	return err == nil && string(end[:]) == "\x00\x00\x00\x00IEND\xaeB\x60\x82"
+}
+
+func localShotPath(path string) bool {
+	if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) {
+		return false
+	}
+	root, err := windows.UTF16PtrFromString(filepath.VolumeName(path) + `\`)
+	return err == nil && windows.GetDriveType(root) == windows.DRIVE_FIXED
 }
 
 // Use the Windows Shell IFileOperation interface for one local file.
 // https://learn.microsoft.com/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifileoperation
 func recycleFile(path string) bool {
-	if !filepath.IsAbs(path) || strings.HasPrefix(path, `\\`) {
-		return false
-	}
-	root, err := windows.UTF16PtrFromString(filepath.VolumeName(path) + `\`)
-	if err != nil || windows.GetDriveType(root) != windows.DRIVE_FIXED {
+	if !localShotPath(path) {
 		return false
 	}
 	runtime.LockOSThread()
