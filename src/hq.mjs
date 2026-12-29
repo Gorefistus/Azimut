@@ -1,4 +1,5 @@
 import { t, locale } from './i18n.mjs'
+import { outcomeOf } from './outcomes.mjs'
 import { locations } from './geo.mjs'
 import { routeLength } from './report.mjs'
 import { supplies, details } from './supplies.mjs'
@@ -64,7 +65,7 @@ export function dashboard(history, logs, manual, mode, period, midnight) {
     routes = 0
   const byMap = new Map()
   for (const r of runs) {
-    const outcome = manual[r.Start] || r.Outcome
+    const outcome = outcomeOf(r, manual[r.Start])
     if (['Survived', 'Killed', 'Left', 'Runner', 'MissingInAction'].includes(outcome)) known++
     if (outcome === 'Survived') survived++
     duration += r.End - r.Start

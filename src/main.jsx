@@ -9,6 +9,14 @@ import {
   localizeError,
 } from './i18n.mjs'
 import { BindingInfo, CleanupSettings, printWarning } from './screenshots.jsx'
+import {
+  outcomes,
+  defaultLabel,
+  validDefault,
+  recordDefault,
+  resolveRaids,
+  outcomeOf,
+} from './outcomes.mjs'
 import { useUpdates, UpdateSettings, UpdatePrompt } from './update.jsx'
 import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -58,18 +66,10 @@ import './journal.css'
 const native = window.go?.main?.App
 const runtime = window.runtime
 const roles = { pmc: t('ЧВК', 'PMC'), scav: t('Дикий', 'Scav') }
-const outcomes = {
-  Survived: t('Выжил', 'Survived'),
-  Killed: t('Погиб', 'Killed'),
-  Runner: t('Пробежка', 'Run-through'),
-  MissingInAction: t('Пропал без вести', 'Missing in action'),
-  Left: t('Покинул рейд', 'Left raid'),
-  Transit: t('Переход', 'Transit'),
-  Disconnected: t('Обрыв связи', 'Disconnected'),
-}
 function Outcome({ run, manual, change }) {
   const logged = outcomes[run.Outcome]
-  const value = manual || run.Outcome || ''
+  const fallback = outcomes[run.DefaultOutcome]
+  const value = outcomeOf(run, manual)
   return (
     <label className={'outcome ' + value}>
       <select
@@ -78,7 +78,11 @@ function Outcome({ run, manual, change }) {
         onChange={(e) => change(run.Start, e.target.value)}
       >
         <option value="">
-          {logged ? logged + t(' · из лога', ' · from log') : t('Не указан', 'Unknown')}
+          {logged
+            ? logged + t(' · из лога', ' · from log')
+            : fallback
+              ? fallback + ' *'
+              : t('Не указан', 'Unknown')}
         </option>
         {Object.entries(outcomes).map(([key, title]) => (
           <option key={key} value={key}>
@@ -91,7 +95,9 @@ function Outcome({ run, manual, change }) {
           ? t('Вручную', 'Set manually')
           : logged
             ? t('Подтверждено игрой', 'Confirmed by game')
-            : t('Нет записи в логе', 'No log entry')}
+            : fallback
+              ? defaultLabel
+              : t('Нет записи в логе', 'No log entry')}
       </small>
     </label>
   )
@@ -283,8 +289,16 @@ function App() {
   const [manualSide, overrideSide] = useState(null)
   const [floorMode, setFloor] = useState('auto')
   const [logs, setLogs] = useState({ State: native ? 'starting' : 'browser', Folder: '' })
-  const [history, setHistory] = useState([])
-  const [logRaids, setLogRaids] = useState([])
+  const [routes, setHistory] = useState([])
+  const [loggedRaids, setLogRaids] = useState([])
+  const [fallback, setFallback] = useStored('default-raid-outcome', 'Killed')
+  const fallbackRef = useRef(fallback)
+  fallbackRef.current = validDefault(fallback)
+  const [defaults, setDefaults] = useStored('raid-defaults-v1', {})
+  const { history, logRaids, resolve } = useMemo(
+    () => resolveRaids(routes, loggedRaids, defaults),
+    [routes, loggedRaids, defaults],
+  )
   const [home, setHome] = useState(true)
   const [period, setPeriod] = useState('today')
   const [kind, setKind] = useState('visits')
@@ -631,6 +645,8 @@ function App() {
           announce(true, run.Map)
         }),
         runtime.EventsOn('raidEnd', (run) => {
+          const selectedDefault = fallbackRef.current
+          setDefaults((previous) => recordDefault(previous, run, selectedDefault))
           setRaid(null)
           reset()
           setHome(true)
@@ -1047,8 +1063,8 @@ function App() {
             ))}
             <p>
               {t(
-                'Число рядом с рейдом показывает количество снимков. Если в логе нет исхода, выбери его справа. Первый пункт списка сбрасывает ручную отметку.',
-                'The number next to a raid is its screenshot count. If the log has no outcome, choose one on the right. Select the first option to clear your choice.',
+                'Число рядом с рейдом показывает количество снимков. Звёздочка означает исход по умолчанию. Первый пункт сбрасывает ручную отметку.',
+                'The number is the screenshot count. A star marks a default outcome. Choose the first option to clear a manual correction.',
               )}
             </p>
           </aside>
@@ -1132,6 +1148,24 @@ function App() {
                 {t('Сменить язык можно между рейдами.', 'You can change the language between raids.')}
               </p>
             )}
+            <hr />
+            <label className="kitMap defaultOutcome">
+              {t('Исход без записи в логе', 'Outcome if missing from log')}
+              <select value={validDefault(fallback)} onChange={(e) => setFallback(e.target.value)}>
+                {Object.entries(outcomes).map(([key, title]) => (
+                  <option key={key} value={key}>
+                    {title}
+                  </option>
+                ))}
+                <option value="">{t('Не указан', 'Unknown')}</option>
+              </select>
+            </label>
+            <p>
+              {t(
+                'Для новых рейдов. Отметки со звёздочкой учитываются в статистике. Запись из лога заменит их, а ручной выбор останется.',
+                'Applies to new raids. Starred outcomes count toward stats. A later log entry replaces the default. Manual choices take priority.',
+              )}
+            </p>
             <hr />
             <BindingInfo binding={binding} />
             <CleanupSettings
@@ -1373,7 +1407,7 @@ function App() {
             {t('К рейдам', 'Back to raids')}
           </button>
           <Outcome
-            run={history.find((r) => r.Start === archive.Start) || archive}
+            run={history.find((r) => r.Start === archive.Start) || resolve(archive)}
             manual={resultsByRaid[archive.Start]}
             change={markResult}
           />
@@ -1517,7 +1551,7 @@ function App() {
           run={
             history.find((r) => r.Start === report.Start) ||
             logRaids.find((r) => r.Start === report.Start) ||
-            report
+            resolve(report)
           }
           manual={resultsByRaid[report.Start]}
           change={markResult}

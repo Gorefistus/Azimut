@@ -683,6 +683,15 @@ p,
   padding: 20px;
   max-height: calc(100% - 24px);
 }
+.settings .defaultOutcome {
+  display: grid;
+  gap: 7px;
+  color: var(--amber);
+  font-weight: 600;
+}
+.settings .defaultOutcome select {
+  width: 100%;
+}
 .settings b {
   font-size: 13px;
   color: var(--amber);

@@ -22,7 +22,7 @@ try {
     window.go = {
       main: {
         App: {
-          Version: async () => '1.2.0',
+          Version: async () => '1.2.1',
           CheckForUpdates: async () => '',
           SetCleanup: async (mode) => {
             if (window.failSave) throw Error('test failure')
@@ -56,6 +56,9 @@ try {
   await p.locator('.toast').filter({ hasText: 'Windows Snipping Tool' }).waitFor()
   assert.equal(await key.textContent(), 'Insert')
   await open()
+  const fallback = p.locator('.defaultOutcome select')
+  assert.equal(await fallback.inputValue(), 'Killed')
+  assert.equal(await fallback.locator('option:checked').innerText(), 'Killed')
   const info = p.locator('.shotBinding')
   assert.deepEqual(await info.locator('kbd').allTextContents(), ['Print Screen', 'Insert'])
   assert.match(await info.innerText(), /Use Insert/)

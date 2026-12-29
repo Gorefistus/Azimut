@@ -22,7 +22,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const currentVersion = "1.2.0"
+const currentVersion = "1.2.1"
 const releasesAPI = "https://api.github.com/repos/Gorefistus/Azimut/releases/latest"
 const releaseBase = "https://github.com/Gorefistus/Azimut/releases/download/"
 const maxUpdateSize = 128 << 20
@@ -57,7 +57,7 @@ type releaseMetadata struct {
 	Assets     []releaseFile
 }
 
-var updatesClient = &http.Client{Timeout: 3 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+var updatesClient = &http.Client{Timeout: 15 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 	if len(via) < 5 && req.URL.Scheme == "https" && req.URL.User == nil {
 		switch req.URL.Host {
 		case "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com":

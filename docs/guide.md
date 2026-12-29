@@ -127,7 +127,11 @@ Press <kbd>Esc</kbd> to close the summary. To reopen it, click the chart icon in
 
 In **History**, each route has an outcome selector on the right. You can also use it on the replay timeline. Azimut reads the result when the EFT error log contains a `NetworkGame.GameStopped received. ExitStatus` entry timestamped within the raid. Many game versions omit this entry. Seeing a results screen, disconnecting from a server or standing near an extract doesn't establish whether you died or extracted.
 
-When the log has no result, Azimut shows **Unknown**. Choose **Survived**, **Killed**, **Run-through**, **Missing in action**, **Left raid**, **Transit** or **Disconnected** manually. Your choice takes priority and stays in local WebView2 storage. Select the first option to restore the logged outcome, if available. Azimut stores the automatic outcome in `routes.json` alongside the route.
+Choose **Settings → Outcome if missing from log** to set a default for new raids. The initial setting is **Killed**. You can also choose **Survived**, **Run-through**, **Missing in action**, **Left raid**, **Transit**, **Disconnected** or **Unknown**. Choose **Unknown** to leave missing results unmarked.
+
+Azimut records your preference when it detects the end of a raid, even if the summary is disabled or there are no screenshots. Changing this setting leaves previous raids alone. A star (\*) identifies a default in the summary, history, replay and HQ. These outcomes count toward the survival rate and heatmap under the same rules as other results.
+
+A later game log entry replaces a default. Manual corrections take priority over both. Select the first option in a raid's outcome menu to clear a manual correction. WebView2 stores defaults and manual corrections locally, separate from the result reported by EFT.
 
 ## History
 
@@ -155,7 +159,7 @@ Azimut stores these files under `%APPDATA%\AzimutCustoms`.
 | `logs.txt`, `folder.txt` | Paths to the log and screenshot folders |
 | `cleanup.txt`, `auto-insert.txt` | Screenshot cleanup and Automatic Insert preferences |
 
-WebView2 stores filters, language preferences, viewing mode, manual raid outcomes and quest statuses locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes.json` may be your only copy of a route.
+WebView2 stores filters, language preferences, viewing mode, default and manual raid outcomes and quest statuses locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes.json` may be your only copy of a route.
 
 Battlestate Games has not confirmed permission for automated processing of logs and screenshot filenames. See the [EFT license agreement](https://www.escapefromtarkov.com/legals/license_agreement?lang=en).
 
@@ -176,9 +180,10 @@ node tests/hq.mjs
 node tests/supplies.mjs
 node tests/language-updates.mjs
 node tests/screenshots.mjs
+node tests/outcomes.mjs
 $env:GOCACHE = "$PWD\.work\gocache"
 $env:GOMODCACHE = "$PWD\.work\gomod"
 go test -tags "integration,desktop,production" -run TestDesktop -count=1 .
 ```
 
-The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.
+The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The seventh covers raid defaults and late log entries. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.

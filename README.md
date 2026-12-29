@@ -37,7 +37,12 @@
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.2.0
+## What's new in 1.2.1
+
+- **Default raid outcome.** If the game log doesn't report an outcome, new raids are marked **Killed \***. Choose another status or **Unknown** under **Settings → Outcome if missing from log**. A later log entry replaces the default. Manual corrections take priority. [How raid outcomes work](docs/guide.md#raid-outcomes)
+- **More time for downloads.** The updater now allows up to 15 minutes for a download on slower connections.
+
+## Screenshot settings
 
 - **Screenshot shortcuts.** Azimut reads the saved EFT bindings, warns about Print Screen and suggests an alternative when available. [Check your key](docs/guide.md#screenshot-key)
 - **Three cleanup choices.** Keep new screenshots, recycle them or permanently delete them after recording the route point. Earlier cleanup settings carry over.

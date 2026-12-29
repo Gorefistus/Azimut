@@ -1,3 +1,4 @@
+import { outcomeOf, defaultLabel } from './outcomes.mjs'
 import { t, locale } from './i18n.mjs'
 import React, { useState } from 'react'
 import {
@@ -215,8 +216,8 @@ export function Headquarters({
             hint={
               known
                 ? t(
-                    `Выжил · ${survived} из ${known} с известным исходом`,
-                    `${survived} survived · ${known} known outcomes`,
+                    `Выжил · ${survived} из ${known} учтённых`,
+                    `${survived} survived · ${known} counted`,
                   )
                 : t('Нет подтверждённых исходов', 'No confirmed outcomes')
             }
@@ -372,7 +373,8 @@ export function Headquarters({
             </div>
           )}
           {runs.slice(0, more ? undefined : 4).map((r) => {
-            const outcome = results[r.Start] || r.Outcome
+            const outcome = outcomeOf(r, results[r.Start])
+            const automatic = !results[r.Start] && !!r.DefaultOutcome
             return (
               <button className="hqRun" key={r.Start} onClick={() => showReport(r)}>
                 <time>
@@ -394,13 +396,22 @@ export function Headquarters({
                   <Camera size={14} />
                   {r.Points?.length || 0}
                 </span>
-                <span className={'outcome ' + (outcome || '')}>
+                <span className={'outcome ' + outcome} title={automatic ? defaultLabel : undefined}>
                   {outcomes[outcome] || t('Не указан', 'Unknown')}
+                  {automatic ? ' *' : ''}
                 </span>
                 <ChevronRight size={16} />
               </button>
             )
           })}
+          {runs.slice(0, more ? undefined : 4).some((r) => r.DefaultOutcome && !results[r.Start]) && (
+            <div className="hqNote">
+              {t(
+                '* Исход по умолчанию. Открой рейд, чтобы изменить его.',
+                '* Default outcome. Open a raid to change it.',
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
