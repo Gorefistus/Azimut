@@ -4,10 +4,18 @@ Run the probe on specific screenshots. It reads local files with Windows OCR and
 
 ## Run on Windows
 
-Install the Windows 10 or 11 SDK, .NET Framework 4.8, Node.js 20+ and the Windows OCR language pack for the game UI. WebP support depends on the system decoder. From the repository root in PowerShell, run
+Install the Windows 10 or 11 SDK, .NET Framework 4.8, Go, Node.js 22+ and the project dependencies (`npm ci`), and the Windows OCR language pack for the game UI. WebP support depends on the system decoder. From the repository root in PowerShell, run
 
 ```powershell
 ./experiments/ocr/build.ps1
+& ./.work/ocr-bin/Azimut-OCR.exe
+```
+
+Keep `ReadScreen.exe` next to the window executable. The examples menu reads files from `.work/ocr` if available. Use **Открыть скриншот** to pick your own PNG, JPEG or WebP, then select the game language. Click the preview to enlarge it.
+
+For JSON output and parser tests, run
+
+```powershell
 node experiments/ocr/scan.mjs en-US .work/ocr/ex3.webp .work/ocr/kills3.png
 node --test experiments/ocr/parse.test.mjs
 ```

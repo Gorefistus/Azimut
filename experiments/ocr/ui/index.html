@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <title>Азимут | OCR</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #101518;
+      color: #ecf0ef;
+      font:
+        15px/1.45 "Segoe UI",
+        sans-serif;
+    }
+    header,
+    nav,
+    .line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header {
+      margin-bottom: 26px;
+    }
+    header img {
+      width: 38px;
+    }
+    b {
+      letter-spacing: 0.13em;
+      font-size: 19px;
+    }
+    small {
+      color: #f4c278;
+      letter-spacing: 0.13em;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    header span,
+    p,
+    #name {
+      color: #a7b3b8;
+    }
+    header span {
+      margin-left: auto;
+      font-size: 13px;
+    }
+    nav {
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    select,
+    button {
+      background: #242f35;
+      color: inherit;
+      font: inherit;
+      border: 1px solid #3b474e;
+      border-radius: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+      color-scheme: dark;
+    }
+    button {
+      color: #151c20;
+      background: #ffc267;
+      font-weight: 600;
+      border-color: #ffc267;
+    }
+    button:hover,
+    select:hover {
+      filter: brightness(1.13);
+    }
+    :disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    #lang {
+      margin-left: auto;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(295px, 1fr);
+      gap: 16px;
+    }
+    article,
+    section {
+      background: #182025;
+      border: 1px solid #303a41;
+      border-radius: 14px;
+      min-width: 0;
+    }
+    article {
+      align-self: start;
+      overflow: hidden;
+    }
+    #preview {
+      width: 100%;
+      height: clamp(280px, 48vh, 640px);
+      object-fit: contain;
+      background: #090e10;
+      display: block;
+      cursor: zoom-in;
+    }
+    #name {
+      padding: 14px 18px;
+      overflow-wrap: anywhere;
+      user-select: text;
+    }
+    section {
+      padding: 22px;
+      user-select: text;
+    }
+    h2 {
+      font-size: 23px;
+      margin: 6px 0 16px;
+    }
+    .line {
+      justify-content: space-between;
+      border-top: 1px solid #334046;
+      padding: 10px 0;
+      overflow-wrap: anywhere;
+    }
+    .line span {
+      color: #adbbbb;
+    }
+    .line strong {
+      font-weight: 600;
+      text-align: right;
+    }
+    details {
+      margin-top: 16px;
+    }
+    summary {
+      cursor: pointer;
+      color: #ffca78;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font:
+        13px/1.65 Consolas,
+        monospace;
+    }
+    dialog {
+      background: #101518;
+      border: 0;
+      padding: 0;
+      cursor: zoom-out;
+      max-width: 98vw;
+    }
+    dialog img {
+      max-width: 97vw;
+      max-height: 94vh;
+    }
+    dialog::backdrop {
+      background: #000c;
+    }
+  </style>
+  <header>
+    <img id="icon" /><b>АЗИМУТ</b><small>OCR / ЭКСПЕРИМЕНТ</small
+    ><span>Локально · Без записи в историю рейдов</span>
+  </header>
+  <nav>
+    <button id="open">Открыть скриншот</button>
+    <select id="sample" aria-label="Тестовый пример">
+      <option value="-1" disabled>Примеры</option>
+      <option value="0">Эпицентр · выходы</option>
+      <option value="1">Лес · убийства</option>
+      <option value="2">Итог рейда</option>
+      <option value="3">Статистика</option>
+      <option value="4">Завод · выходы SPT</option>
+      <option value="5">Берег · выходы</option>
+      <option value="6">Старая таблица</option>
+    </select>
+    <select id="lang" aria-label="Язык игры">
+      <option value="en-US">Игра на английском</option>
+      <option value="ru-RU">Игра на русском</option>
+    </select>
+  </nav>
+  <main>
+    <article>
+      <img id="preview" alt="Скриншот" />
+      <div id="name">PNG, JPEG или WebP</div>
+    </article>
+    <section>
+      <small>РАСПОЗНАВАНИЕ</small>
+      <h2 id="title">Загрузка…</h2>
+      <div id="output"></div>
+      <details hidden>
+        <summary>Текст OCR</summary>
+        <pre></pre>
+      </details>
+    </section>
+  </main>
+  <p>
+    Нажми на снимок, чтобы увеличить. Счётчики учитывают только распознанные
+    строки. Проверь результат по оригиналу.
+  </p>
+  <dialog><img alt="Оригинал" /></dialog>
+  <script src="app.js"></script>
+</html>

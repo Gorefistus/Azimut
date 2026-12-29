@@ -11,3 +11,15 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
     "/reference:$framework\System.Runtime.InteropServices.WindowsRuntime.dll" "/reference:$framework\System.Threading.Tasks.dll" `
     /reference:System.Web.Extensions.dll "$PSScriptRoot\ReadScreen.cs"
 if ($LASTEXITCODE) { throw 'Could not compile OCR probe' }
+
+Push-Location "$PSScriptRoot\..\.."
+try {
+    $env:GOCACHE = "$PWD\.work\gocache"
+    $env:GOMODCACHE = "$PWD\.work\gomod"
+    & .\node_modules\.bin\esbuild.cmd experiments/ocr/lab.mjs --bundle --loader:.svg=dataurl --outfile=experiments/ocr/ui/app.js
+    if ($LASTEXITCODE) { throw 'Could not bundle OCR window' }
+    go build -trimpath -tags 'desktop,production' -ldflags '-s -w -H windowsgui' -o "$out\Azimut-OCR.exe" ./experiments/ocr
+    if ($LASTEXITCODE) { throw 'Could not build OCR window' }
+} finally {
+    Pop-Location
+}

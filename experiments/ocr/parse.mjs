@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
+import names from "../../src/map-en.json" with { type: "json" };
 
-const names = JSON.parse(
-  readFileSync(new URL("../../src/map-en.json", import.meta.url), "utf8"),
-);
 const key = (s) =>
   s
     .toLowerCase()
