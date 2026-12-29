@@ -50,6 +50,8 @@ import {
   Upload,
 } from 'lucide-react'
 import { MapView, types, RoutePreview } from './map.jsx'
+import { useOCR, OCRSettings, CombatReport } from './ocr.jsx'
+import { shownExits } from './ocr.mjs'
 import { raidStats } from './report.mjs'
 import { dashboard, recommendations } from './hq.mjs'
 import { Headquarters, HeatPanel } from './hq.jsx'
@@ -68,6 +70,7 @@ const runtime = window.runtime
 const roles = { pmc: t('ЧВК', 'PMC'), scav: t('Дикий', 'Scav') }
 function Outcome({ run, manual, change }) {
   const logged = outcomes[run.Outcome]
+  const fromScreen = run.OutcomeSource === 'ocr'
   const fallback = outcomes[run.DefaultOutcome]
   const value = outcomeOf(run, manual)
   return (
@@ -79,7 +82,7 @@ function Outcome({ run, manual, change }) {
       >
         <option value="">
           {logged
-            ? logged + t(' · из лога', ' · from log')
+            ? logged + (fromScreen ? ' · OCR' : t(' · из лога', ' · from log'))
             : fallback
               ? fallback + ' *'
               : t('Не указан', 'Unknown')}
@@ -94,7 +97,9 @@ function Outcome({ run, manual, change }) {
         {manual
           ? t('Вручную', 'Set manually')
           : logged
-            ? t('Подтверждено игрой', 'Confirmed by game')
+            ? fromScreen
+              ? t('С экрана EFT · OCR', 'EFT screen · OCR')
+              : t('Подтверждено игрой', 'Confirmed by game')
             : fallback
               ? defaultLabel
               : t('Нет записи в логе', 'No log entry')}
@@ -126,7 +131,12 @@ function RaidReport({ run, manual, change, close, review, home }) {
   }
   const canReview = !!location && pts.length > 0
   return (
-    <dialog className="report" ref={ref} aria-label={t('Итоги рейда', 'Raid summary')} onCancel={close}>
+    <dialog
+      className="report"
+      ref={ref}
+      aria-label={t('Итоги рейда', 'Raid summary')}
+      onCancel={close}
+    >
       <div className="reportTop">
         <div>
           <div className="reportLabel">
@@ -212,8 +222,11 @@ function RaidReport({ run, manual, change, close, review, home }) {
           )}
         </div>
       </div>
+      <CombatReport data={run.OCR} />
       <div className="reportActions">
-        <button onClick={close}>{home ? t('В штаб', 'Back to HQ') : t('К карте', 'Back to map')}</button>
+        <button onClick={close}>
+          {home ? t('В штаб', 'Back to HQ') : t('К карте', 'Back to map')}
+        </button>
         {canReview && (
           <button className="reportReview" onClick={() => review(run)}>
             <Route size={17} />
@@ -261,7 +274,8 @@ function useStored(key, fallback) {
 function Logo() {
   return <img src="/azimut.svg" width="38" height="38" alt="" />
 }
-const timeLabel = (at) => new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+const timeLabel = (at) =>
+  new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 const dayLabel = (at) =>
   new Date(at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 const logLabels = {
@@ -322,7 +336,16 @@ function App() {
   const [deadline, setDeadline] = useState(0)
   const [changingInsert, setChangingInsert] = useState(false)
   const [raid, setRaid] = useState(null)
-  const update = useUpdates(native)
+  const [recognition, setRecognition] = useStored('ocr-v1', { mode: 'visible', language: 'auto' })
+  const ocr = useOCR(native, runtime, recognition, (run) => {
+    setReport((current) => (current?.Start === run.Start ? run : current))
+    setHistory((current) =>
+      [run, ...current.filter((r) => r.Start !== run.Start)].sort((a, b) => b.Start - a.Start),
+    )
+    setLogRaids((current) => current.filter((r) => r.Start !== run.Start))
+  })
+  // Experimental builds must not replace themselves with a stable release.
+  const update = useUpdates(native?.ConfigureOCR ? null : native)
   const [archive, setArchive] = useState(null)
   const detectedSide = (raid || archive)?.Side
   const autoSide = filters.autoSide && roles[detectedSide] ? detectedSide : null
@@ -365,7 +388,12 @@ function App() {
       const updated = { ...prev[mode] }
       const record = updated[id]
       if (status)
-        updated[id] = { status, manual: true, at: Date.now(), log: record?.manual ? record.log : record }
+        updated[id] = {
+          status,
+          manual: true,
+          at: Date.now(),
+          log: record?.manual ? record.log : record,
+        }
       else if (record?.log) updated[id] = record.log
       else delete updated[id]
       return { ...prev, [mode]: updated }
@@ -403,7 +431,8 @@ function App() {
   useEffect(() => {
     if (!position?.live || processed.current === position) return
     processed.current = position
-    if (!filters.questAlerts || !raid || raid.Map !== mapId || raid.Side === 'scav' || archive) return
+    if (!filters.questAlerts || !raid || raid.Map !== mapId || raid.Side === 'scav' || archive)
+      return
     const result = proximity(
       points.filter((p) => p.type === 'quest'),
       position,
@@ -637,7 +666,10 @@ function App() {
           if (!locations[run.Map]) {
             reset()
             message(
-              t('Локация не распознана. Отметки приостановлены.', 'Unknown location. Tracking paused.'),
+              t(
+                'Локация не распознана. Отметки приостановлены.',
+                'Unknown location. Tracking paused.',
+              ),
             )
             return
           }
@@ -894,6 +926,8 @@ function App() {
         <MapView
           key={mapId}
           heatPoints={heat ? heatPoints : null}
+          liveExits={shownExits(ocr.snapshot, raid, mapId, side, archive)}
+          onChooseExit={choose}
           {...{
             location,
             points,
@@ -942,7 +976,12 @@ function App() {
               ))}
             </div>
           )}
-          <Profile value={modeChoice} detected={detected} locked={raid?.Mode} onChange={switchMode} />
+          <Profile
+            value={modeChoice}
+            detected={detected}
+            locked={raid?.Mode}
+            onChange={switchMode}
+          />
         </div>
         {floors.length > 1 && (
           <div className="rightCorner surface switch" aria-label={t('Этаж', 'Floor')}>
@@ -1022,8 +1061,8 @@ function App() {
             {past.length === 0 && (
               <p>
                 {t(
-                  'Здесь появятся маршруты завершённых рейдов с игровыми снимками.',
-                  'Completed raids with in-game screenshots will appear here.',
+                  'Здесь появятся рейды с маршрутом или распознанными итогами.',
+                  'Raids with a route or recognized results will appear here.',
                 )}
               </p>
             )}
@@ -1031,8 +1070,14 @@ function App() {
               <div key={run.Start} className="historyRow">
                 <button
                   className={'past ' + (archive?.Start === run.Start ? 'current' : '')}
-                  disabled={!!raid || !locations[run.Map]}
-                  onClick={() => openRoute(run.Map, run, true)}
+                  disabled={!!raid || (!!run.Points?.length && !locations[run.Map])}
+                  onClick={() => {
+                    if (run.Points?.length) openRoute(run.Map, run, true)
+                    else {
+                      close()
+                      setReport(run)
+                    }
+                  }}
                 >
                   <Route size={19} />
                   <span>
@@ -1046,7 +1091,7 @@ function App() {
                       {' · ' + (modes[run.Mode] || t('без режима', 'unknown mode'))}
                     </small>
                   </span>
-                  <b title={t('Число снимков', 'Screenshot count')}>{run.Points.length}</b>
+                  <b title={t('Число снимков', 'Screenshot count')}>{run.Points?.length || 0}</b>
                 </button>
                 <Outcome run={run} manual={resultsByRaid[run.Start]} change={markResult} />
                 <button
@@ -1122,6 +1167,10 @@ function App() {
               </button>
             </div>
             <UpdateSettings update={update} raid={!!raid} />
+            {native?.ConfigureOCR && (
+              <OCRSettings value={recognition} change={setRecognition} status={ocr} />
+            )}
+
             <label className="kitMap language">
               {t('Язык', 'Language')}
               <select
@@ -1145,12 +1194,15 @@ function App() {
             </label>
             {raid && (
               <p>
-                {t('Сменить язык можно между рейдами.', 'You can change the language between raids.')}
+                {t(
+                  'Сменить язык можно между рейдами.',
+                  'You can change the language between raids.',
+                )}
               </p>
             )}
             <hr />
             <label className="kitMap defaultOutcome">
-              {t('Исход без записи в логе', 'Outcome if missing from log')}
+              {t('Исход, если не определён', 'Fallback raid outcome')}
               <select value={validDefault(fallback)} onChange={(e) => setFallback(e.target.value)}>
                 {Object.entries(outcomes).map(([key, title]) => (
                   <option key={key} value={key}>
@@ -1162,8 +1214,8 @@ function App() {
             </label>
             <p>
               {t(
-                'Для новых рейдов. Отметки со звёздочкой учитываются в статистике. Запись из лога заменит их, а ручной выбор останется.',
-                'Applies to new raids. Starred outcomes count toward stats. A later log entry replaces the default. Manual choices take priority.',
+                'Для новых рейдов. Ручная отметка важнее лога, лог важнее OCR. Если данных нет, в статистике используется отметка со звёздочкой.',
+                'For new raids, manual choices take priority over logs, then OCR. Starred defaults count toward stats when no other outcome is available.',
               )}
             </p>
             <hr />
@@ -1217,7 +1269,9 @@ function App() {
                 {t('Радиус уведомления', 'Alert radius')}
                 <select
                   value={filters.questRadius}
-                  onChange={(e) => setFilters((v) => ({ ...v, questRadius: Number(e.target.value) }))}
+                  onChange={(e) =>
+                    setFilters((v) => ({ ...v, questRadius: Number(e.target.value) }))
+                  }
                 >
                   {[25, 50, 100].map((n) => (
                     <option key={n} value={n}>
@@ -1334,7 +1388,9 @@ function App() {
           >
             {banner.started ? <Navigation size={21} /> : <Check size={22} />}
             <span>
-              {banner.started ? t('Рейд начался', 'Raid started') : t('Рейд завершён', 'Raid ended')}
+              {banner.started
+                ? t('Рейд начался', 'Raid started')
+                : t('Рейд завершён', 'Raid ended')}
             </span>
             <b>
               {locations[banner.map]?.title}
@@ -1444,7 +1500,7 @@ function App() {
         <button
           className="source"
           onClick={() => toggle('settings')}
-          title={status.Folder || statusText}
+          title={raid && native?.ConfigureOCR ? ocr.description : status.Folder || statusText}
         >
           <span className={'dot ' + (ready ? 'ready' : '')} />
           {archive
@@ -1458,6 +1514,11 @@ function App() {
                   : logs.State === 'ready'
                     ? t('Между рейдами', 'Between raids')
                     : t('Снимки EFT', 'EFT screenshots')}
+          {raid && native?.ConfigureOCR && recognition.mode !== 'off' && (
+            <span className={'ocrBadge ' + (ocr.state === 'live' ? 'ocrLive' : '')}>
+              OCR{ocr.state === 'live' ? '' : ' · Ⅱ'}
+            </span>
+          )}
           <ChevronDown size={14} />
         </button>
         {position ? (
@@ -1487,7 +1548,9 @@ function App() {
                     : Math.floor(age / 60) + t(' мин назад', ' min ago')}
             </span>
             <button
-              title={archive ? t('Закрыть архив', 'Close replay') : t('Сбросить маршрут', 'Reset route')}
+              title={
+                archive ? t('Закрыть архив', 'Close replay') : t('Сбросить маршрут', 'Reset route')
+              }
               onClick={reset}
             >
               <RotateCcw size={16} />
@@ -1512,15 +1575,22 @@ function App() {
                   <kbd>{binding.Preferred}</kbd>
                 ) : (
                   binding &&
-                  (binding.Known ? t('Не назначен', 'Unbound') : t('Проверь клавишу', 'Check binding'))
+                  (binding.Known
+                    ? t('Не назначен', 'Unbound')
+                    : t('Проверь клавишу', 'Check binding'))
                 )}
                 {binding?.PrintScreen && (
-                  <AlertTriangle className="bindAlert" size={15} aria-label={printWarning(binding)} />
+                  <AlertTriangle
+                    className="bindAlert"
+                    size={15}
+                    aria-label={printWarning(binding)}
+                  />
                 )}
               </>
             ) : (
               <>
-                {t('Выбери папку снимков EFT', 'Choose EFT screenshot folder')} <FolderOpen size={16} />
+                {t('Выбери папку снимков EFT', 'Choose EFT screenshot folder')}{' '}
+                <FolderOpen size={16} />
               </>
             )}
           </button>

@@ -25,20 +25,23 @@ import (
 var assets embed.FS
 
 type App struct {
-	version    string
-	inRaid     atomic.Bool
-	updating   atomic.Bool
-	ctx        context.Context
-	mu         sync.Mutex
-	stop       context.CancelFunc
-	done       chan struct{}
-	config     string
-	folder     string
-	logs       string
-	cleanup    atomic.Value
-	controls   string
-	autoInsert atomic.Bool
-	russian    atomic.Bool
+	ocrSettings atomic.Pointer[ocrOptions]
+	ocrTarget   atomic.Pointer[ocrWindow]
+	ocrResults  chan OCRResult
+	version     string
+	inRaid      atomic.Bool
+	updating    atomic.Bool
+	ctx         context.Context
+	mu          sync.Mutex
+	stop        context.CancelFunc
+	done        chan struct{}
+	config      string
+	folder      string
+	logs        string
+	cleanup     atomic.Value
+	controls    string
+	autoInsert  atomic.Bool
+	russian     atomic.Bool
 }
 type Status struct {
 	Folder string
@@ -200,10 +203,13 @@ func (a *App) restart() {
 	a.done = done
 	runtime.EventsEmit(a.ctx, "cleanup", a.cleanupMode())
 	runtime.EventsEmit(a.ctx, "autoInsert", a.autoInsert.Load())
-	t := &tracker{dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
+	a.ocrTarget.Store(nil)
+	a.ocrResults = make(chan OCRResult, 16)
+	t := &tracker{ocrResults: a.ocrResults, dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes-ocr.json"), legacyStore: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
 		autoEnabled: a.canAutoInsert, pressInsert: sendGameInsert,
 		emit: func(key string, value any) {
 			if ctx.Err() == nil {
+				a.observeRaid(key, value)
 				switch key {
 				case "raid":
 					a.inRaid.Store(true)
@@ -214,6 +220,7 @@ func (a *App) restart() {
 			}
 		}}
 	go a.watchBindings(ctx)
+	go a.watchOCR(ctx)
 	go func() { defer close(done); t.run(ctx) }()
 }
 

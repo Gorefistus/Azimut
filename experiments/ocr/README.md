@@ -1,23 +1,26 @@
 # Azimut Live OCR
 
-This experimental second-monitor window attaches to `EscapeFromTarkov.exe` using Windows Graphics Capture. It waits for the game, samples its window about every 650 ms while visible and runs Windows OCR locally. The desktop and other applications are outside the capture target. No key presses, game memory access, screenshot files or raid history writes are involved.
+The experimental map reads the extraction list, raid outcome, kill table and statistics from EFT during a tracked raid and for up to ten minutes after it ends. The default capture mode samples the visible game area about every 650 ms while EFT is in focus. Switching apps or covering the game pauses capture. Background mode uses Windows Graphics Capture with its system border. Choose a capture mode, turn recognition off or override the game language in Settings.
 
-The window shows a live preview and the last recognized extraction list, raid outcome, kill list and statistics. The result buttons recall the latest reading of each type in this session. They do not form a verified raid record. Pause stops the capture process. Restarting clears the readings. Windows may show a capture border around the game.
+The map highlights names seen on the extraction list. Amber markers require confirmation. Check conditions and timers in the game. A missing marker does not establish that the exit is closed. Select a matched name to focus the map. Transit destinations are listed separately.
+
+The summary and HQ use recognized combat statistics. Scroll long kill lists with a short pause. The tracker merges row numbers within a raid and prefers explicit counters from the statistics screen. The manual outcome takes priority, followed by game logs, the recognized result and finally the player's default. Raw images and OCR text stay out of the archive. Keep the two executables together. Run only one map version at a time. This build imports stable routes from `routes.json` and saves its own archive to `routes-ocr.json` in the same folder. The stable app will not see new experimental routes.
 
 ## Run on Windows
 
 Use a Windows 11 SDK, .NET Framework 4.8, Go, Node.js 22+ and the Windows OCR language pack for the game UI. Install the project dependencies with `npm ci`. WebP support depends on the system decoder. From the repository root in PowerShell, run
 
 ```powershell
-./experiments/ocr/build.ps1
-& ./.work/ocr-bin/Azimut-OCR.exe
+./experiments/ocr/build.ps1 -Map
+& ./build/experiment-ocr/Azimut.exe
 ```
 
-Keep `ReadScreen.exe` beside `Azimut-OCR.exe`. The app uses the language in the game's `Game.ini` and offers a Russian/English override. Open the in-game extraction list for a few seconds. After the raid, keep each results screen visible long enough for OCR. Click the preview to inspect a frame.
+Omit `-Map` to build the separate diagnostic viewer in `.work/ocr-bin`. It shows a live preview and recent readings without writing to the raid history. Both builds require their companion `ReadScreen.exe`. The app uses the language in the game's `Game.ini` and offers a Russian/English override.
 
 For offline checks on specific files and parser tests, run
 
 ```powershell
+./experiments/ocr/build.ps1
 node experiments/ocr/scan.mjs en-US .work/ocr/ex3.webp .work/ocr/kills3.png
 node --test experiments/ocr/parse.test.mjs
 ```

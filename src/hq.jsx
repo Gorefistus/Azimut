@@ -24,6 +24,7 @@ import { periods } from './hq.mjs'
 import { RoutePreview } from './map.jsx'
 import { raidStats } from './report.mjs'
 import { adjustItems, collected } from './supplies.mjs'
+import { CombatTotals } from './ocr.jsx'
 import './hq.css'
 
 const noPoints = []
@@ -252,6 +253,7 @@ export function Headquarters({
             hint={t('Маршрутов от 2 точек · ', 'Routes with 2+ points · ') + routes}
           />
         </div>
+        <CombatTotals runs={runs}/>
         <div className="hqMiddle">
           <div className="hqCard heatCard">
             <div className="hqTitle">

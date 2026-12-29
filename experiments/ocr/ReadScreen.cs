@@ -64,7 +64,13 @@ class ReadScreen
     static int Main(string[] args)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-        if (args.Length == 2 && args[0] == "--live") return Live.Run(args[1]);
+        if (args.Length > 0 && args[0] == "--live") {
+            var flags = args.Skip(2).ToArray();
+            if (args.Length >= 2 && flags.All(s => s == "--wgc" || s == "--no-preview"))
+                return Live.Run(args[1], flags.Contains("--wgc"), !flags.Contains("--no-preview"));
+            Console.Error.WriteLine("Usage: ReadScreen.exe --live en-US|ru-RU [--wgc] [--no-preview]");
+            return 2;
+        }
         if (args.Length != 3 || !new[] { "full", "panel", "hud" }.Contains(args[2])) {
             Console.Error.WriteLine("Usage: ReadScreen.exe en-US|ru-RU screenshot full|panel|hud");
             return 2;

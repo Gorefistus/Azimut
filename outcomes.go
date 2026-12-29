@@ -41,10 +41,16 @@ func (j *journal) resultLine(line string) bool {
 		return false
 	}
 	r := runs[i]
-	if at-r.Start > maxRaidMS || r.End != 0 && at > r.End || r.Outcome != "" {
+	// GameStopped may be logged after the first post-raid screen. A real
+	// log marker outranks an OCR badge, but never another confirmed marker.
+	if at-r.Start > maxRaidMS || r.Outcome != "" && r.OutcomeSource != "ocr" {
+		return false
+	}
+	if r.End != 0 && at > r.End && (!r.OCREnd || at-r.End > ocrWindowMS) {
 		return false
 	}
 	r.Outcome = status
+	r.OutcomeSource = ""
 	return true
 }
 

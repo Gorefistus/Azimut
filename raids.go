@@ -76,16 +76,19 @@ type screenshot struct {
 	name string
 }
 type Raid struct {
-	EstimatedEnd bool `json:",omitempty"`
-	Map          string
-	Mode         string
-	Side         string `json:",omitempty"`
-	Outcome      string `json:",omitempty"`
-	lobbySince   int64
-	inputStopped bool
-	Start        int64
-	End          int64
-	Points       []Fix
+	EstimatedEnd  bool `json:",omitempty"`
+	Map           string
+	Mode          string
+	Side          string    `json:",omitempty"`
+	Outcome       string    `json:",omitempty"`
+	OutcomeSource string    `json:",omitempty"`
+	OCREnd        bool      `json:",omitempty"`
+	OCR           *OCRStats `json:",omitempty"`
+	lobbySince    int64
+	inputStopped  bool
+	Start         int64
+	End           int64
+	Points        []Fix
 }
 type journal struct {
 	pending          string
@@ -302,6 +305,8 @@ func sessions(root string) ([]string, error) {
 }
 
 type tracker struct {
+	legacyStore       string
+	ocrResults        <-chan OCRResult
 	seasonStart       int64
 	seasonOffsets     map[string]int64
 	seasonCreated     int64
@@ -334,7 +339,15 @@ func (t *tracker) status(s string) {
 
 func (t *tracker) load() {
 	t.history = make(map[int64]*Raid)
-	data, err := os.ReadFile(t.store)
+	// Stable versions drop OCR fields on rewrite. Import their routes but
+	// never migrate or modify the stable file from this experiment.
+	if t.legacyStore != "" {
+		t.readArchive(t.legacyStore)
+	}
+	t.readArchive(t.store)
+}
+func (t *tracker) readArchive(path string) {
+	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return
 	}
@@ -345,18 +358,31 @@ func (t *tracker) load() {
 		return
 	}
 	for _, r := range past {
-		if r != nil && len(r.Points) > 0 {
+		if r != nil && r.archivable() {
+			if r.Points == nil {
+				r.Points = []Fix{}
+			}
+			if prev := t.history[r.Start]; prev != nil {
+				for _, p := range prev.Points {
+					addFix(r, p)
+				}
+				sort.SliceStable(r.Points, func(i, j int) bool { return r.Points[i].At < r.Points[j].At })
+				if prev.Outcome != "" && prev.OutcomeSource != "ocr" {
+					r.Outcome = prev.Outcome
+					r.OutcomeSource = ""
+				}
+			}
 			t.history[r.Start] = r
 		}
 	}
 }
 
 // Send log-only raids separately so a screenshot never has to republish
-// the whole session log and the archive only contains playable routes.
+// the whole session log. OCR reports can exist without a route.
 func (t *tracker) publishLogRaids() {
 	var untracked []*Raid
 	for _, r := range t.log.raids {
-		if r.End > r.Start && !r.EstimatedEnd && len(r.Points) == 0 {
+		if r.End > r.Start && !r.EstimatedEnd && !r.archivable() {
 			untracked = append(untracked, r)
 		}
 	}
@@ -377,7 +403,7 @@ func (t *tracker) publish() bool {
 		return false
 	}
 	saved := history
-	if active != nil && len(active.Points) > 0 {
+	if active != nil && active.archivable() {
 		saved = append(saved, active)
 	}
 	if len(saved) == 0 {
@@ -424,6 +450,13 @@ func (t *tracker) restore() {
 			}
 			if r.Outcome == "" {
 				r.Outcome = prev.Outcome
+				r.OutcomeSource = prev.OutcomeSource
+			}
+			r.OCR = prev.OCR
+			// A post-raid screen can precede the menu marker by minutes.
+			// Restarting while the screen is visible must not reopen the raid.
+			if prev.OCREnd && prev.End > r.Start && (r.End == 0 || r.EstimatedEnd || prev.End <= r.End) {
+				r.End, r.OCREnd, r.EstimatedEnd = prev.End, true, false
 			}
 		}
 	}
@@ -452,7 +485,7 @@ func (t *tracker) restore() {
 		addFix(r, Fix{p, at})
 	}
 	for _, r := range runs {
-		if len(r.Points) > 0 {
+		if r.archivable() {
 			sort.SliceStable(r.Points, func(i, j int) bool { return r.Points[i].At < r.Points[j].At })
 			t.history[r.Start] = r
 		}
@@ -575,6 +608,11 @@ func (t *tracker) poll(now int64) error {
 	if initial || resultsChanged || before != current {
 		t.publishLogRaids()
 	}
+	if resultsChanged && !initial && len(t.log.raids) > 0 {
+		if last := t.log.raids[len(t.log.raids)-1]; last.OCR != nil && last.Outcome != "" && last.OutcomeSource == "" {
+			t.emit("ocrRaid", last)
+		}
+	}
 	if initial || before != current {
 		if current != nil {
 			t.emit("raid", current)
@@ -648,6 +686,14 @@ func (t *tracker) run(ctx context.Context) {
 			return
 		case <-ticker.C:
 			t.tick()
+		case observation, open := <-t.ocrResults:
+			if !open {
+				t.ocrResults = nil
+				continue
+			}
+			// Serialise OCR with log reads, route updates and disk writes.
+			t.tick()
+			t.applyOCR(observation, time.Now().UnixMilli())
 		case <-wake:
 			// Re-read the end markers immediately before dispatch.
 			t.tick()

@@ -1,0 +1,105 @@
+.ocrSettings b,
+.ocrSettings label,
+.ocrHeading,
+.ocrMeasures,
+.ocrTotals {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ocrSettings label {
+  margin: 12px 0;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.ocrSettings select {
+  width: 200px;
+  background: #101719;
+  color: inherit;
+  padding: 7px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font: inherit;
+}
+.ocrInfo {
+  font-size: 12px;
+  color: var(--soft);
+}
+.ocrInfo.live,
+.source .ocrLive {
+  color: #81dfbc;
+}
+.ocrInfo.error,
+.ocrInfo.missing,
+.ocrInfo.protected {
+  color: #ffac88;
+}
+.source .ocrBadge {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.ocrHeading {
+  color: var(--amber);
+  font-size: 13px;
+  font-weight: 650;
+}
+.ocrHeading small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--soft);
+  margin-left: 6px;
+}
+.ocrMeasures {
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.ocrMeasures strong {
+  font-size: 16px;
+  color: #eaf1ec;
+  margin-left: 4px;
+}
+.combatReport {
+  padding: 16px 28px;
+  border-bottom: 1px solid var(--edge);
+}
+.combatReport .ocrMeasures {
+  margin-top: 8px;
+}
+.combatReport details {
+  margin-top: 12px;
+  color: #c5d4d0;
+  font-size: 14px;
+}
+.combatReport summary {
+  cursor: pointer;
+}
+.ocrEntry {
+  display: grid;
+  grid-template-columns: 45px 90px 1fr;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--edge);
+  margin-top: 6px;
+}
+.ocrTotals {
+  background: #182225;
+  border: 1px solid var(--edge);
+  padding: 13px 18px;
+  border-radius: 12px;
+  gap: 12px 26px;
+  flex-wrap: wrap;
+}
+.ocrTotals .ocrMeasures {
+  flex: 1;
+  min-width: min(390px, 100%);
+  justify-content: space-between;
+}
+@media (max-width: 1050px) {
+  .source .ocrBadge {
+    display: none;
+  }
+}

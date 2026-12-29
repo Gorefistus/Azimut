@@ -1,5 +1,7 @@
 using System;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
@@ -26,6 +28,13 @@ sealed class GameCapture : IDisposable
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+    [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+
+    internal static bool MayCapture(IntPtr window)
+    {
+        uint affinity;
+        return GetWindowDisplayAffinity(window, out affinity) && affinity == 0;
+    }
 
     static IDirect3DDevice CreateDevice()
     {
@@ -66,6 +75,7 @@ sealed class GameCapture : IDisposable
                 if (window == IntPtr.Zero || !IsWindowVisible(window) ||
                     GetWindowThreadProcessId(window, out pid) == 0 || process.Id != pid) continue;
                 if (IsIconic(window)) { state = "minimized"; continue; }
+                if (!MayCapture(window)) { state = "protected"; continue; }
                 return window;
             }
         }
@@ -117,5 +127,99 @@ sealed class GameCapture : IDisposable
         if (session != null) session.Dispose();
         if (pool != null) pool.Dispose();
         if (device != null) device.Dispose();
+    }
+}
+
+// The portable build has no graphicsCaptureWithoutBorder package capability.
+// For foreground OCR copy only the fully visible physical client rectangle.
+// WGC is a separate, explicitly selected mode, never a silent fallback.
+static class ForegroundCapture
+{
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect
+    {
+        public int Left, Top, Right, Bottom;
+        public Rectangle Bounds { get { return Rectangle.FromLTRB(Left, Top, Right, Bottom); } }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorInfo
+    {
+        public int Size;
+        public Rect Monitor, Work;
+        public uint Flags;
+    }
+
+    delegate bool WindowVisitor(IntPtr window, IntPtr param);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect bounds);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref Point origin);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowVisitor visitor, IntPtr param);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect bounds);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out Rect value, int size);
+
+    static bool Uncovered(IntPtr target, Rectangle area)
+    {
+        bool reached = false;
+        // Check the Z order, including topmost windows that do not steal focus.
+        EnumWindows(delegate(IntPtr other, IntPtr unused) {
+            if (other == target) { reached = true; return false; }
+            if (!IsWindowVisible(other) || IsIconic(other)) return true;
+            int cloaked;
+            if (DwmGetWindowAttribute(other, 14 /* DWMWA_CLOAKED */, out cloaked, 4) == 0 && cloaked != 0) return true;
+            Rect bounds;
+            if (DwmGetWindowAttribute(other, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out bounds, 16) != 0 &&
+                !GetWindowRect(other, out bounds)) return false;
+            return bounds.Right <= bounds.Left || bounds.Bottom <= bounds.Top || !area.IntersectsWith(bounds.Bounds);
+        }, IntPtr.Zero);
+        return reached;
+    }
+
+    static bool Ready(IntPtr window, out Rectangle area, out string state)
+    {
+        area = Rectangle.Empty;
+        state = "inactive";
+        if (GetForegroundWindow() != window || !IsWindowVisible(window) || IsIconic(window)) return false;
+        state = "protected";
+        if (!GameCapture.MayCapture(window)) return false;
+        state = "obscured";
+        var origin = new Point();
+        Rect client;
+        if (!GetClientRect(window, out client) || !ClientToScreen(window, ref origin)) return false;
+        area = new Rectangle(origin, client.Bounds.Size);
+        var monitor = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+        if (area.Width < 1 || area.Height < 1 || !GetMonitorInfo(MonitorFromWindow(window, 0), ref monitor) ||
+            !monitor.Monitor.Bounds.Contains(area)) return false;
+        return Uncovered(window, area);
+    }
+
+    public static Bitmap Next(IntPtr window, out string state)
+    {
+        // Mixed DPI displays can otherwise produce a rectangle on another screen.
+        IntPtr old = SetThreadDpiAwarenessContext(new IntPtr(-4)); // PER_MONITOR_AWARE_V2
+        if (old == IntPtr.Zero) throw new InvalidOperationException("Failed to select physical screen coordinates");
+        Bitmap frame = null;
+        try {
+            Rectangle before, after;
+            if (!Ready(window, out before, out state)) return null;
+            frame = new Bitmap(before.Width, before.Height, PixelFormat.Format32bppRgb);
+            using (var graphics = Graphics.FromImage(frame))
+                graphics.CopyFromScreen(before.Location, Point.Empty, before.Size, CopyPixelOperation.SourceCopy);
+            // Discard the frame if a popup or focus/size change interrupted the copy.
+            if (!Ready(window, out after, out state) || before != after) return null;
+            var result = frame;
+            frame = null;
+            state = "live";
+            return result;
+        } finally {
+            if (frame != null) frame.Dispose();
+            SetThreadDpiAwarenessContext(old);
+        }
     }
 }

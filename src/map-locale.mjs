@@ -144,6 +144,11 @@ export function localizePoints(points, id) {
     if (p.type === 'label' && id === 'woods' && p.title === 'Деревня') title = 'Scav Town'
     if (p.type === 'exit' && p.side === 'shared' && p.title === 'Переход на Берег')
       title = 'Passage to Shoreline'
-    return { ...p, title: title ?? p.title, ...(p.hint && { hint: hints[p.hint] ?? p.hint }) }
+    return {
+      ...p,
+      ...(p.type === 'exit' && { exitTitle: p.title }),
+      title: title ?? p.title,
+      ...(p.hint && { hint: hints[p.hint] ?? p.hint }),
+    }
   })
 }

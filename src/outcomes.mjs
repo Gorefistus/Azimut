@@ -28,14 +28,19 @@ export function recordDefault(saved, run, preference) {
 
 export function resolveRaids(routes, logs, defaults) {
   const logged = new Map()
-  for (const r of [...routes, ...logs])
-    if (Object.hasOwn(outcomes, r.Outcome)) logged.set(r.Start, r.Outcome)
+  for (const r of [...routes, ...logs]) {
+    if (Object.hasOwn(outcomes, r.Outcome) && (!logged.has(r.Start) || r.OutcomeSource !== 'ocr'))
+      logged.set(r.Start, r)
+  }
   const resolve = (run) => {
-    const confirmed = logged.get(run.Start) || (Object.hasOwn(outcomes, run.Outcome) ? run.Outcome : '')
+    const source = logged.get(run.Start) || run
+    const confirmed = Object.hasOwn(outcomes, source.Outcome) ? source.Outcome : ''
     const fallback = defaults[run.Start]
     return {
       ...run,
       Outcome: confirmed,
+      OutcomeSource: source.OutcomeSource,
+      OCR: run.OCR || source.OCR,
       DefaultOutcome: !confirmed && Object.hasOwn(outcomes, fallback) ? fallback : '',
     }
   }

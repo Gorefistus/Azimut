@@ -1,12 +1,26 @@
 import { t, locale } from './i18n.mjs'
 import { secondaryLabels } from './map-locale.mjs'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
-import { Plus, Minus, Scan, LocateFixed, LogOut, KeyRound, Box, Flag, MapPin } from 'lucide-react'
+import {
+  Plus,
+  Minus,
+  Scan,
+  LocateFixed,
+  LogOut,
+  KeyRound,
+  Box,
+  Flag,
+  MapPin,
+  ScanLine,
+  ChevronDown,
+} from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
 import { level, floorName, latlng, cluster } from './geo.mjs'
 import { density } from './hq.mjs'
+import { matchRaidExits } from './map-exits.mjs'
+import './map-exits.css'
 const drawings = import.meta.glob('./*.svg', { query: '?raw', import: 'default', eager: true })
 export const types = {
   exit: [t('Выходы', 'Extracts'), LogOut, '#6be3ba'],
@@ -184,7 +198,76 @@ function floorLabel(p, location) {
     ? t(`${number} пал.`, `Deck ${number}`)
     : t(`${number} эт.`, `Floor ${number}`)
 }
-function popup(entries, location) {
+const extractStates = {
+  listed: t('В списке рейда', 'Listed in raid'),
+  possible: t('Возможное совпадение', 'Possible match'),
+  unlisted: t('Не замечен в списке', 'Not seen in list'),
+  unknown: t('Нет точной привязки', 'No unique location'),
+}
+
+function RaidExits({ data, choose }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const panel = ref.current
+    const dismiss = (e) => {
+      if (panel.open && (e.key === 'Escape' || !panel.contains(e.target))) panel.open = false
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', dismiss)
+    }
+  }, [])
+  const unmatched = data.rows.length - data.listed
+  return (
+    <details ref={ref} className="extractsLive surface">
+      <summary title={t('Список выходов на экране игры', 'Extract list seen in game')}>
+        <ScanLine size={16} />
+        {t('Выходы рейда', 'Raid extracts')}
+        <b>{data.listed}</b>
+        {unmatched > 0 && <span>+{unmatched} ?</span>}
+        <ChevronDown size={14} />
+      </summary>
+      <div className="extractList surface">
+        <p>
+          {t(
+            'Подсвечены выходы из списка. Проверь условия в игре.',
+            'Highlighted extracts appeared on screen. Check requirements in game.',
+          )}
+        </p>
+        {data.rows.map(({ text, state, point }, index) => (
+          <button
+            key={index}
+            data-raid-exit={state}
+            disabled={!point}
+            title={extractStates[state]}
+            onClick={() => {
+              ref.current.open = false
+              choose(point)
+            }}
+          >
+            <span>{text || t('Не удалось прочитать', 'Unreadable')}</span>
+            {point && <LocateFixed size={14} />}
+          </button>
+        ))}
+        {unmatched > 0 && (
+          <p>{t('? — проверь название или точку на карте.', '? — Verify the name or location.')}</p>
+        )}
+        {!!data.transits.length && (
+          <>
+            <strong>{t('Переходы', 'Transits')}</strong>
+            {data.transits.map((text) => (
+              <div key={text}>{text}</div>
+            ))}
+          </>
+        )}
+      </div>
+    </details>
+  )
+}
+
+function popup(entries, location, extracts) {
   const el = document.createElement('div')
   el.className = 'descriptions'
   for (const p of entries) {
@@ -195,6 +278,11 @@ function popup(entries, location) {
       p.type === 'exit'
         ? t('Выход · ', 'Extract · ') + sides[p.side]
         : types[p.type][0] + (p.type === 'label' ? '' : ' · ' + floorLabel(p, location))
+    const status = extracts?.state(p)
+    if (status) {
+      meta.textContent += ' · ' + extractStates[status]
+      if (status !== 'listed') meta.style.color = status === 'possible' ? 'var(--amber)' : 'var(--soft)'
+    }
     const title = document.createElement('b')
     title.textContent = p.title
     const hint = document.createElement('span')
@@ -217,6 +305,8 @@ function layoutExitLabels(map) {
   const occupied = pins.map(({ pin }) => pin)
   const nearbyPanel = root.parentElement.querySelector('.nearby')
   if (nearbyPanel) occupied.push(nearbyPanel.getBoundingClientRect())
+  const summary = root.parentElement.querySelector('.extractsLive summary')
+  if (summary) occupied.push(summary.getBoundingClientRect())
   for (const goal of root.querySelectorAll('.point.quest')) occupied.push(goal.getBoundingClientRect())
   occupied.push(root.parentElement.querySelector('.mapBtns').getBoundingClientRect())
   const intersects = (a, b) =>
@@ -266,7 +356,7 @@ function layoutExitLabels(map) {
     if (!hidden) occupied.push(rect)
   }
 }
-function drawPoints(map, layer, filters, floor, side, points, location, nearby) {
+function drawPoints(map, layer, filters, floor, side, points, location, nearby, extracts) {
   layer.clearLayers()
   const scale = map.getZoomScale(map.getZoom(), 0)
   const visible = points.filter(
@@ -305,8 +395,10 @@ function drawPoints(map, layer, filters, floor, side, points, location, nearby) 
     const p = entries[0],
       [, Icon, color] = types[p.type]
     const isExit = p.type === 'exit'
+    const states = isExit && extracts ? entries.map(extracts.state) : []
+    const status = ['listed', 'possible', 'unlisted'].find((s) => states.includes(s))
     const html = renderToStaticMarkup(
-      <div className={'point ' + p.type} style={{ '--tone': color }}>
+      <div className={'point ' + p.type} data-raid-exit={status} style={{ '--tone': color }}>
         <Icon size={16} strokeWidth={2.5} />
         {entries.length > 1 && <sup>{entries.length}</sup>}
         {isExit && (
@@ -315,8 +407,10 @@ function drawPoints(map, layer, filters, floor, side, points, location, nearby) 
             <div className="exit-label">
               {entries
                 .filter((e) => e.type === 'exit')
-                .map((e) => (
-                  <span key={e.title}>{e.title}</span>
+                .map((e, i) => (
+                  <span key={i} data-raid-exit={extracts?.state(e)}>
+                    {e.title}
+                  </span>
                 ))}
             </div>
           </>
@@ -331,7 +425,7 @@ function drawPoints(map, layer, filters, floor, side, points, location, nearby) 
         .join(' · '),
       zIndexOffset: isExit ? 500 : p.type === 'quest' ? 900 : 0,
     })
-    marker.bindPopup(() => popup(entries, location), {
+    marker.bindPopup(() => popup(entries, location, extracts), {
       maxWidth: 280,
       minWidth: 195,
       autoPanPadding: [75, 88],
@@ -340,6 +434,8 @@ function drawPoints(map, layer, filters, floor, side, points, location, nearby) 
   }
 }
 export function MapView({
+  liveExits,
+  onChooseExit,
   heatPoints,
   location,
   points,
@@ -361,6 +457,9 @@ export function MapView({
   const [zoom, setZoom] = useState(0)
   const [size, setSize] = useState(0)
   const position = route[current]
+  const snapshot = filters.exit && !onSeek && !heatPoints ? liveExits : null
+  const extracts = useMemo(() => matchRaidExits(points, side, snapshot), [points, side, snapshot])
+  const selectedPopup = useRef(null)
   useEffect(() => {
     const map = L.map(ref.current, {
       crs: L.CRS.Simple,
@@ -420,9 +519,9 @@ export function MapView({
   useEffect(() => {
     const { map, ground, markers } = api.current
     ground(floor)
-    drawPoints(map, markers, filters, floor, side, points, location, nearby)
+    drawPoints(map, markers, filters, floor, side, points, location, nearby, extracts)
     layoutExitLabels(map)
-  }, [zoom, filters, side, floor, size, points, nearby])
+  }, [zoom, filters, side, floor, size, points, nearby, extracts])
   useEffect(() => {
     if (!position?.live || !filters.ping || Date.now() - position.at > 1400) return
     const ring = L.marker(latlng(position), {
@@ -514,15 +613,25 @@ export function MapView({
     focus(selected)
     const target = L.popup({ maxWidth: 280, minWidth: 200, autoPanPadding: [75, 88] })
       .setLatLng(latlng(selected))
-      .setContent(popup([selected], location))
+      .setContent(popup([selected], location, extracts))
       .openOn(map)
-    return () => target.remove()
+    selectedPopup.current = target
+    return () => {
+      selectedPopup.current = null
+      target.remove()
+    }
   }, [selected])
+  useEffect(() => {
+    // A refreshed exit list must not pull the map back to a search result.
+    if (selected?.type === 'exit' && selectedPopup.current?.isOpen())
+      selectedPopup.current.setContent(popup([selected], location, extracts))
+  }, [extracts])
   const scale = 2 ** zoom
   const metres = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].filter((d) => d * scale <= 122).at(-1)
   return (
     <>
       <div className="map" ref={ref} />
+      {extracts && <RaidExits data={extracts} choose={onChooseExit} />}
       <div className="mapBtns surface">
         <button title={t('Приблизить', 'Zoom in')} onClick={() => api.current.map.zoomIn(0.7)}>
           <Plus />
