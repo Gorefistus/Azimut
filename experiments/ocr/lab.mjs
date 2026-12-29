@@ -21,12 +21,15 @@ function render(result) {
       label("Выходы");
       row(
         "Совпало со справочником",
-        result.exits.filter((e) => e.title).length +
+        result.exits.filter((e) => e.title && !e.inferred).length +
           " / " +
           result.exits.length,
       );
       for (const e of result.exits)
-        row(e.text || "Без названия", e.title ?? "Нет совпадения");
+        row(
+          e.text || "Без названия",
+          e.inferred ? "Вероятно, " + e.title : (e.title ?? "Нет совпадения"),
+        );
       for (const t of result.transits) row("Переход", t);
       break;
     case "summary":
@@ -46,12 +49,31 @@ function render(result) {
       break;
     case "statistics":
       label("Статистика");
-      row("Изменение репутации", result.standing?.toLocaleString("ru-RU"));
-      row("Наименьший урон", result.leastDamaged);
+      for (const [key, name] of Object.entries({
+        pmc: "Убито ЧВК",
+        scav: "Убито Диких",
+        headshots: "Убийств в голову",
+        hits: "Попаданий",
+        fatalHits: "Смертельных попаданий",
+      })) {
+        if (result.combat?.[key] != null) row(name, result.combat[key]);
+      }
+      if (result.standing != null)
+        row("Изменение репутации", result.standing.toLocaleString("ru-RU"));
+      if (result.leastDamaged) row("Наименьший урон", result.leastDamaged);
+      if (result.bodyPartsLost != null)
+        row("Частей тела потеряно", result.bodyPartsLost);
+      if (result.ammoUsed != null)
+        row("Боеприпасов израсходовано", result.ammoUsed);
+      if (!$("#output").childElementCount) row("Данные", null);
       break;
     case "kills":
       label(
-        result.incomplete ? "Убийства · неполный список" : "Список убийств",
+        result.recognized && !result.entries.length
+          ? "Убийств нет"
+          : result.incomplete
+            ? "Убийства · неполный список"
+            : "Список убийств",
       );
       row("ЧВК", result.recognized?.pmc);
       row("Дикие", result.recognized?.scav);

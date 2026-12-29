@@ -38,27 +38,46 @@ export function lines({ words }) {
 
 const digits = (s) => s.replace(/[øØOoОо]/g, "0").replace(/[IlІ]/g, "1");
 const slot =
-  /(?:^|\s)(EXFIL|[ВB]Ы[ХX][ОO]Д|TRANSIT|ПЕРЕХОД)\s*[ØОOоo\dIl@eЗз]{1,2}(?:\s+(.*))?$/iu;
+  /(?:^|\s)(EXFIL|[ВB]Ы[ХX][ОO]Д|TRANSIT|ПЕРЕХОД)\s*(?:[ØОOоo\dIl@eЗз]{1,2}|а[\dз]|[ИЕ])(?:\s+(.*))?$/iu;
 function extraction(rows) {
   const list = [],
     transits = [];
   for (const row of rows) {
     const match = row.match(slot);
-    if (!match) continue;
+    if (!match) {
+      // The red transit index can disappear against a dark background.
+      if (/^(?:переход на|transit to)\s+\S/iu.test(row))
+        transits.push(row.replace(/\s+\d+:\d+(?::\d+)?$/u, ""));
+      continue;
+    }
     const text = (match[2] ?? "")
       .replace(/\s+(?:\?+|\d+:\d+(?::\d+)?)$/, "")
       .trim();
+    // The slot digits can merge into one Cyrillic glyph. Only accept that
+    // case for recognizable labels, not prose like "при выходе из игры".
+    const merged = /(?:выход|переход)[ие]\s/iu.test(row);
     if (/^(transit|переход)/i.test(match[1])) {
+      if (merged && !/^переход\s/iu.test(text)) continue;
       transits.push(text);
       continue;
     }
-    // The Russian OCR model reads the stencilled 3 as Cyrillic З.
-    // Only correct it in the numeric suffix of a gate label.
-    const normalized = text
-      .replace(/^(ворота|gate)\s*[Зз]$/iu, "$1 3")
-      .replace(/^(ворота|gate)\s*[ОоOoØ]$/iu, "$1 0");
+    // Confine substitutions to gate numbers. A low contrast slashed zero
+    // sometimes reads as а. Mark this inference separately in the UI.
+    const inferred =
+      /^ворота\s+[ат]$/iu.test(text) &&
+      rows.some((r) => /подвалы|медицинской палатки|ворота во дворе/iu.test(r));
+    const normalized = inferred
+      ? "Ворота 0"
+      : text
+          .replace(/^(ворота|gate)\s*[Зз]$/iu, "$1 3")
+          .replace(/^(ворота|gate)\s*[ОоOoØ]$/iu, "$1 0");
     const aliases = exits.get(key(normalized));
-    list.push({ text, title: aliases?.size === 1 ? [...aliases][0] : null });
+    if (merged && !aliases) continue;
+    list.push({
+      text,
+      title: aliases?.size === 1 ? [...aliases][0] : null,
+      ...(inferred ? { inferred: true } : {}),
+    });
   }
   if (list.length) return { type: "exits", exits: list, transits };
 }
@@ -87,6 +106,12 @@ function kills(rows) {
     counters[
       faction === "USEC" || faction === "BEAR" ? "pmc" : faction.toLowerCase()
     ]++;
+  }
+  if (
+    !entries.length &&
+    rows.some((s) => /^(?:убийств нет|нет убийств|no kills)[.!]?$/iu.test(s))
+  ) {
+    return { type: "kills", entries, recognized: counters, incomplete: false };
   }
   return {
     type: "kills",
@@ -136,14 +161,33 @@ function stats(rows) {
   const standing =
     change && digits(change).match(/\s([+-]?\d+[.,]\d{2})$/)?.[1];
   const least = rows.find((s) =>
-    /least damaged area|наименее поврежд[её]нная/i.test(s),
+    /least damaged area|наименее (?:поврежд[её]нная|поражаемая)/i.test(s),
   );
   const area =
     least?.match(
       /(head|thorax|stomach|(?:left|right) (?:arm|leg)|голова|грудь|живот)$/i,
     )?.[1] ?? null;
+  function counter(label) {
+    const row = rows.find((s) => label.test(s));
+    const value = row?.match(/\s([0-9ØøОо@Il]{1,5})$/u)?.[1];
+    return value == null ? null : Number(digits(value.replaceAll("@", "0")));
+  }
+  const combat = {};
+  for (const [field, label] of [
+    ["scav", /убито диких|scavs killed/iu],
+    ["pmc", /убито чвк|pmcs killed/iu],
+    ["headshots", /убийств в голову|headshots/iu],
+    ["hits", /количество попаданий|hit count/iu],
+    ["fatalHits", /смертельных попаданий|fatal hits/iu],
+  ]) {
+    const value = counter(label);
+    if (value != null) combat[field] = value;
+  }
   return {
     type: "statistics",
+    ...(Object.keys(combat).length ? { combat } : {}),
+    ammoUsed: counter(/боеприпасов израсходовано|ammo used/iu),
+    bodyPartsLost: counter(/частей тела потеряно|body parts lost/iu),
     standing: standing ? Number(standing.replace(",", ".")) : null,
     leastDamaged: area,
   };
@@ -157,19 +201,21 @@ export function parse(full, region = null) {
   );
   if (
     numberedRows.length >= 2 ||
-    /your kill list|список (?:ваших )?(?:убийств|убитых)|ваши убийства|player .*faction .*status/i.test(
+    (numberedRows.length === 1 &&
+      /окончен|raid ended|фракция|faction/iu.test(text)) ||
+    /убийств нет|нет убийств|no kills|фракция\s+статус|your kill list|список (?:ваших )?(?:убийств|убитых)|ваши убийства|player .*faction .*status/i.test(
       text,
     )
   )
     return kills(rows);
   if (
-    /raid statistics|статистика рейда|overall standing change|least damaged area/i.test(
+    /raid statistics|статистика рейда|overall standing change|least damaged area|наименее поражаемая часть тела|частей тела потеряно|боеприпасов израсходовано|убито диких|убито чвк|убийств в голову|ammo used|body parts lost/iu.test(
       text,
     )
   )
     return stats(rows);
   if (
-    /early termination|raid ended|rai[do] time|рейд (?:заверш[её]н|окончен)|завершение рейда|время рейда/i.test(
+    /early termination|raid ended|rai[do] time|рейд (?:заверш[её]н|окончен)|завершение рейда|время рейда|дос.*завершение/i.test(
       text,
     )
   ) {

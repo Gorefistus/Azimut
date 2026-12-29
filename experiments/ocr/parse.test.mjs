@@ -69,6 +69,112 @@ test("reads the current Russian raid end heading, skips empty transition frames"
   assert.equal(classify({ header, full: screen(), panel: screen() }), null);
 });
 
+test("Russian Factory HUD with merged slot numbers keeps transfers separate", () => {
+  const data = parse(
+    screen(
+      "Найдите зону выхода",
+      "выхода1 подвалы",
+      "ВЫХОД@2 Ворота З",
+      "ВЫХОД@З Ворота а",
+      "ВЫХОДИ Ворота у медицинской палатки",
+      "ВЫХОДЕ Ворота во дворе",
+      "ПЕРЕХОДИ Переход на Лес",
+      "ПЕРЕХОДЕ Переход на Таможню",
+      "ПЕРЕХОДЕ Переход на Лабораторию",
+    ),
+  );
+  assert.deepEqual(
+    data.exits.map((e) => e.title),
+    [
+      "Подвалы",
+      "Ворота 3",
+      "Ворота 0",
+      "Ворота у медицинской палатки",
+      "Ворота во дворе",
+    ],
+  );
+  assert.equal(data.exits[2].inferred, true);
+  assert.equal(data.transits.length, 3);
+  assert.equal(parse(screen("При выходе из игры")).type, "unknown");
+  assert.equal(parse(screen("ВЫХОД03 Ворота а")).exits[0].title, null);
+});
+
+test("explicit no-kills message differs from a missing table", () => {
+  const result = parse(
+    screen("РЕЙД ОКОНЧЕН", "лопция ВРЕМЯ игрок ФРАКЦИЯ СТАТУС", "УБИЙСТВ НЕТ"),
+  );
+  assert.deepEqual(result.recognized, { pmc: 0, scav: 0, boss: 0 });
+  assert.equal(result.incomplete, false);
+  assert.equal(
+    parse(screen("РЕЙД ОКОНЧЕН", "ФРАКЦИЯ СТАТУС")).recognized,
+    null,
+  );
+});
+
+test("Factory statistics survive a damaged heading", () => {
+  const result = parse(
+    screen(
+      "ОКОНЧЕН",
+      "А ИСТИКА РЕЙДА",
+      "ЗАВОД",
+      "Частей тела потеряно 1",
+      "Наименее поражаемая часть тела ГОЛОВА",
+      "Боеприпасов израсходовано 1",
+    ),
+  );
+  assert.deepEqual(result, {
+    type: "statistics",
+    standing: null,
+    leastDamaged: "ГОЛОВА",
+    ammoUsed: 1,
+    bodyPartsLost: 1,
+  });
+});
+
+test("uses Russian combat counters without guessing unseen PMC count or ammo", () => {
+  const record = classify({
+    header: screen("ОКОНЧЕН"),
+    full: screen(
+      "А ИСТИКА РЕЙДА",
+      "Убито диких 1",
+      "Убийств в голову 1",
+      "Количество попаданий 1",
+      "Смертельных попаданий 1",
+      "Боеприпасов израсходовано",
+    ),
+  });
+  assert.deepEqual(record.result.combat, {
+    scav: 1,
+    headshots: 1,
+    hits: 1,
+    fatalHits: 1,
+  });
+  assert.equal(record.result.ammoUsed, null);
+  const kills = parse(
+    screen("ОКОНЧЕН", "1 Завод 00:01:02 Пример Дикий В голову (МРХ, 19.5 м)"),
+  );
+  assert.equal(kills.recognized.scav, 1);
+});
+
+test("keeps transit labels without red indices separate from numbered exits", () => {
+  const result = parse(
+    screen(
+      "ВЫХОДО1 Подвалы",
+      "ВЫХОД@З Ворота т",
+      "Переход на Лес",
+      "Переход на Таможню 0:00:56",
+      "Переход на Лабораторию",
+    ),
+  );
+  assert.equal(result.exits.length, 2);
+  assert.equal(result.exits[1].inferred, true);
+  assert.deepEqual(result.transits, [
+    "Переход на Лес",
+    "Переход на Таможню",
+    "Переход на Лабораторию",
+  ]);
+});
+
 test("counts distinct numbered rows only and keeps bosses separate", () => {
   const report = parse(
     screen(
@@ -121,7 +227,13 @@ test("extracts labeled statistics and keeps missing values unknown", () => {
         "Least damaged area HEAD",
       ),
     ),
-    { type: "statistics", standing: 0.01, leastDamaged: "HEAD" },
+    {
+      type: "statistics",
+      standing: 0.01,
+      leastDamaged: "HEAD",
+      ammoUsed: null,
+      bodyPartsLost: null,
+    },
   );
   assert.equal(parse(screen("Статистика рейда")).standing, null);
 });

@@ -29,7 +29,7 @@ function quality(r) {
         r.transits.length
       );
     case "kills":
-      return r.entries.length;
+      return r.recognized ? 1 + r.entries.length : 0;
     case "summary":
       return (
         Number(Boolean(r.outcome)) * 3 +
@@ -37,7 +37,13 @@ function quality(r) {
         Number(r.xp != null)
       );
     case "statistics":
-      return Number(r.standing != null) + Number(r.leastDamaged != null);
+      return (
+        Number(r.standing != null) +
+        Number(r.leastDamaged != null) +
+        Number(r.ammoUsed != null) +
+        Number(r.bodyPartsLost != null) +
+        Object.keys(r.combat ?? {}).length
+      );
     default:
       return 0;
   }

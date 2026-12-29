@@ -32,7 +32,7 @@ static class Live
                     string text;
                     var header = ReadScreen.Read(engine, decoder, "header", out text);
                     object full = null, panel = null, hud = null;
-                    if (Regex.IsMatch(text, @"рейд|реид|статистик|убийств|убитых|raid|ended|kill list|terminat|statistics", RegexOptions.IgnoreCase)) {
+                    if (Regex.IsMatch(text, @"рейд|реид|окончен|завершени|статистик|убийств|убитых|raid|ended|kill list|terminat|statistics", RegexOptions.IgnoreCase)) {
                         full = ReadScreen.Read(engine, decoder, "full", out text);
                         panel = ReadScreen.Read(engine, decoder, "panel", out text);
                     } else {
