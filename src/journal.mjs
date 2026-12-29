@@ -1,6 +1,17 @@
-import catalog from './quests.json' with { type: 'json' }
-export const modes = { Pve: 'ПвЕ', Regular: 'ПвП', PvpSeason: 'ПвП · сезон' }
-export const states = { none: 'Не взят', active: 'Взят', done: 'Выполнен', failed: 'Провален' }
+import { catalog } from './quest-locale.mjs'
+import { lang, t } from './i18n.mjs'
+import { localizePoints } from './map-locale.mjs'
+export const modes = {
+  Pve: t('ПвЕ', 'PvE'),
+  Regular: t('ПвП', 'PvP'),
+  PvpSeason: t('ПвП · сезон', 'PvP · Seasonal'),
+}
+export const states = {
+  none: t('Не взят', 'Not started'),
+  active: t('Взят', 'Active'),
+  done: t('Выполнен', 'Completed'),
+  failed: t('Провален', 'Failed'),
+}
 const known = new Set(catalog.map((q) => q.id))
 // Keep the boundary with the saved statuses even when EFT rotates its logs.
 export function startSeason(book, at) {
@@ -32,7 +43,12 @@ export function mergeChanges(book, changes) {
 export function questsFor(profile, map) {
   const missing = Object.keys(profile || {})
     .filter((id) => !known.has(id))
-    .map((id) => ({ id, title: 'Без названия · ' + id.slice(-8), objectives: [], missing: true }))
+    .map((id) => ({
+      id,
+      title: t('Без названия · ', 'Unknown quest · ') + id.slice(-8),
+      objectives: [],
+      missing: true,
+    }))
   return [...catalog, ...missing].map((q) => {
     const record = profile?.[q.id]
     const targets = q.objectives.flatMap(({ hint, points }) =>
@@ -195,13 +211,12 @@ export function withCallouts(base, id) {
   const result = base
     .filter((p) => p.type !== 'quest')
     .map((p) => {
-      const title = p.type === 'label' && aliases[id]?.[p.title]
+      const title = lang === 'ru' && p.type === 'label' && aliases[id]?.[p.title]
       if (!title || title === p.title) return p
       return { ...p, title, hint: p.title }
     })
-  for (const [title, x, z, hint] of extras[id] || [])
-    result.push({ title, type: 'label', x, y: 0, z, hint })
-  return result
+  for (const [title, x, z, hint] of extras[id] || []) result.push({ title, type: 'label', x, y: 0, z, hint })
+  return localizePoints(result, id)
 }
 export function nearest(points, position) {
   if (!position) return []

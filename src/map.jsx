@@ -1,3 +1,5 @@
+import { t, locale } from './i18n.mjs'
+import { secondaryLabels } from './map-locale.mjs'
 import React, { useEffect, useRef, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
@@ -7,13 +9,13 @@ import { level, floorName, latlng, cluster } from './geo.mjs'
 import { density } from './hq.mjs'
 const drawings = import.meta.glob('./*.svg', { query: '?raw', import: 'default', eager: true })
 export const types = {
-  exit: ['Выходы', LogOut, '#6be3ba'],
-  quest: ['Задания', Flag, '#fdc76c'],
-  key: ['Ключи', KeyRound, '#c7acff'],
-  loot: ['Контейнеры', Box, '#8dc9ff'],
-  label: ['Ориентиры', MapPin, '#e1e6dc'],
+  exit: [t('Выходы', 'Extracts'), LogOut, '#6be3ba'],
+  quest: [t('Задания', 'Quests'), Flag, '#fdc76c'],
+  key: [t('Ключи', 'Keys'), KeyRound, '#c7acff'],
+  loot: [t('Контейнеры', 'Containers'), Box, '#8dc9ff'],
+  label: [t('Ориентиры', 'Landmarks'), MapPin, '#e1e6dc'],
 }
-const sides = { pmc: 'ЧВК', scav: 'Дикий', shared: 'Совместный' }
+const sides = { pmc: t('ЧВК', 'PMC'), scav: t('Дикий', 'Scav'), shared: t('Совместный', 'Co-op') }
 const icon = (html, size = 28) => L.divIcon({ html, className: 'pin', iconSize: [size, size] })
 const NS = 'http://www.w3.org/2000/svg'
 // For decks supplied as tiles, invert the source pixel transform. Leaflet
@@ -176,6 +178,12 @@ export function RoutePreview({ location, points, heat = false }) {
   }, [location, points, heat])
   return <div className="map" ref={ref} aria-hidden="true" />
 }
+function floorLabel(p, location) {
+  const number = floorName(level(p, location), location)
+  return location.id === 'icebreaker'
+    ? t(`${number} пал.`, `Deck ${number}`)
+    : t(`${number} эт.`, `Floor ${number}`)
+}
 function popup(entries, location) {
   const el = document.createElement('div')
   el.className = 'descriptions'
@@ -185,13 +193,8 @@ function popup(entries, location) {
     meta.style.color = types[p.type][2]
     meta.textContent =
       p.type === 'exit'
-        ? 'Выход · ' + sides[p.side]
-        : types[p.type][0] +
-          (p.type === 'label'
-            ? ''
-            : ' · ' +
-              floorName(level(p, location), location) +
-              (location.id === 'icebreaker' ? ' пал.' : ' эт.'))
+        ? t('Выход · ', 'Extract · ') + sides[p.side]
+        : types[p.type][0] + (p.type === 'label' ? '' : ' · ' + floorLabel(p, location))
     const title = document.createElement('b')
     title.textContent = p.title
     const hint = document.createElement('span')
@@ -274,8 +277,7 @@ function drawPoints(map, layer, filters, floor, side, points, location, nearby) 
   )
   for (const p of visible.filter((p) => p.type === 'label')) {
     const close = nearby.some((q) => q.x === p.x && q.z === p.z)
-    if (!close && scale < 1.6 && ['Холмы', 'Четвёрка', 'Котельная', 'Трейлерный парк'].includes(p.title))
-      continue
+    if (!close && scale < 1.6 && secondaryLabels.has(p.title)) continue
     const label = document.createElement('span')
     label.textContent = p.title
     label.className = 'landmark' + (close ? ' closeBy' : '')
@@ -470,7 +472,7 @@ export function MapView({
         }).addTo(track)
         if (onSeek)
           dot
-            .bindTooltip(index + 1 + ' · ' + new Date(p.at).toLocaleTimeString('ru-RU'))
+            .bindTooltip(index + 1 + ' · ' + new Date(p.at).toLocaleTimeString(locale))
             .on('click', () => onSeek(index))
       })
     }
@@ -522,14 +524,14 @@ export function MapView({
     <>
       <div className="map" ref={ref} />
       <div className="mapBtns surface">
-        <button title="Приблизить" onClick={() => api.current.map.zoomIn(0.7)}>
+        <button title={t('Приблизить', 'Zoom in')} onClick={() => api.current.map.zoomIn(0.7)}>
           <Plus />
         </button>
-        <button title="Отдалить" onClick={() => api.current.map.zoomOut(0.7)}>
+        <button title={t('Отдалить', 'Zoom out')} onClick={() => api.current.map.zoomOut(0.7)}>
           <Minus />
         </button>
         <button
-          title="Вся карта"
+          title={t('Вся карта', 'Fit map')}
           onClick={() => {
             api.current.stopFollowing()
             api.current.fit()
@@ -538,7 +540,7 @@ export function MapView({
           <Scan />
         </button>
         <button
-          title="Следить за позицией"
+          title={t('Следить за позицией', 'Follow position')}
           className={follow ? 'gold' : ''}
           disabled={!position}
           onClick={() => api.current.locate()}
@@ -547,7 +549,8 @@ export function MapView({
         </button>
       </div>
       <div className="ruler" style={{ width: metres * scale }}>
-        {metres} м
+        {metres}
+        {t(' м', ' m')}
       </div>
     </>
   )

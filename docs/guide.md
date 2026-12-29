@@ -1,133 +1,166 @@
-# Руководство по Азимуту
+# Azimut user guide
 
-[← На главную](../README.md) · [Скачать приложение](https://github.com/Gorefistus/Azimut/releases/latest)
+[← Back to the README](../README.md) · [Download Azimut](https://github.com/Gorefistus/Azimut/releases/latest)
 
-[Штаб](#штаб) · [Профили](#профили) · [Задания](#задания) · [История](#история) · [Тепловая карта](#тепловая-карта) · [Данные](#данные)
+[Setup](#setup) · [Language](#language) · [Updates](#updates) · [HQ](#hq) · [Profiles](#profiles) · [Quests](#quests) · [History](#history) · [Heatmap](#heatmap) · [Local data](#local-data)
 
-## Настройка
+## Setup
 
-1. В настройках проверь статус «Логи подключены» и папку снимков. Азимут ищет установку игры через реестр Windows, включая Steam. Если поиск не сработал, укажи «Папка логов EFT» в каталоге игры. Выбирай всю папку `Logs`, внутри которой находятся каталоги `log_…`. По умолчанию снимки ищутся в `Документы\Escape from Tarkov\Screenshots`.
-2. В начале рейда Азимут выбирает локацию из журнала игры. Во время рейда используй встроенную команду снимка EFT. Для удобства её можно назначить на Insert. По имени PNG программа определяет позицию и направление камеры. Снимки Steam и «Ножниц» Windows не подходят.
-3. Прицел справа приближает карту к стрелке и удерживает её в центре. Перетаскивание карты отключает слежение. Через 30 секунд стрелка сереет. Пунктир соединяет точки по прямой. Между снимками положение неизвестно.
+1. Open **Settings**. Look for **Logs connected** and check the screenshot folder. Azimut searches the Windows registry for EFT, including Steam installations. If it can't find the game, choose **EFT logs folder** and select the entire `Logs` folder containing the `log_…` subfolders. The default screenshot folder is `Documents\Escape from Tarkov\Screenshots`.
+2. At the start of a raid, Azimut opens the map named in the game log. Take a screenshot using EFT's built-in action. You can bind it to <kbd>Insert</kbd>. Azimut gets your position and camera heading from the PNG filename. Screenshots from Steam and Windows Snipping Tool don't include that information.
+3. Click the crosshair on the right to zoom in and keep your arrow centered. Dragging the map turns off tracking. The arrow turns gray after 30 seconds. The dotted line connects known points in straight segments. Your position between screenshots is unknown.
 
-## Снимки в корзину
+## Language
 
-В настройках сверху есть переключатель «Снимки в корзину после записи». По умолчанию он включён. Для сохранения оригиналов отключи его до создания снимков. Настройка запоминается.
+Starting in version 1.1.0, **Settings → Language** offers **System**, **English** and **Русский**. The default, **System**, uses Russian when the Windows display language is Russian and English otherwise. You can change this setting between raids.
 
-Автоочистка действует только на новые распознанные PNG в отслеживаемой папке во время известного рейда. Программа сначала сохраняет точку на диск, затем ждёт завершения записи PNG и запрашивает перемещение файла в корзину Windows на локальном диске. При ошибке сохранения маршрута файл остаётся на месте. Автоматического удаления старых файлов при восстановлении архива и при ручном импорте нет. Программа не очищает корзину.
+## Updates
 
-## Автообновление по Insert
+If you're on 1.0.0, [download the latest EXE](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut.exe) once, close Azimut and replace your old copy.
 
-Переключатель «Автообновление по Insert» в настройках по умолчанию выключен. Выбор сохраняется после перезапуска. Для Steam используй ручной ввод. Автоматические нажатия могут нарушать [правила Steam о макросах](https://store.steampowered.com/subscriber_agreement/#4) и привести к ограничениям аккаунта.
+Starting in version 1.1.0, Azimut checks GitHub Releases on startup and every six hours by default. To turn off scheduled checks, clear **Automatically check GitHub** in **Settings**. You can still select **Check for updates** manually. Update prompts wait until you're out of the raid.
 
-Если включить функцию, первая попытка нажатия будет через случайные 5–13 секунд от отметки GameStarted в журнале. Если момент уже прошёл, отсчёт начнётся при включении. После каждой попытки заново выбирается интервал от 15 до 35 секунд. Внизу карты появится обратный отсчёт. Крестик рядом с ним выключает функцию.
+Select **Update and restart** to begin the download. Azimut compares the downloaded executable's SHA-256 checksum with the digest GitHub publishes for the release asset. After a successful check, Azimut replaces its executable and restarts. The previous executable stays beside the app with the suffix `.azimut-previous`. If Windows fails to launch the new executable, Azimut tries to restore the previous one. Your settings and routes stay in [local storage](#local-data).
 
-Для работы нужна доступная папка снимков и распознанный активный рейд. Перед нажатием программа проверяет, что активно окно игры. Если открыто другое окно или нажаты Shift, Ctrl, Alt, Win или Insert, попытка пропускается. При признаках завершения рейда таймер останавливается. Записи в журнале могут запаздывать. Игра может проигнорировать программное нажатие. Для обновления карты по-прежнему нужен новый снимок с координатами.
+## Screenshot cleanup
 
-## Штаб
+**Recycle screenshots after saving** is on by default. To keep the originals, turn it off in **Settings** before taking screenshots. Azimut remembers your choice.
 
-Между рейдами открывается «Штаб». Кнопка «Карта» возвращает к обычной карте. При старте рейда локация открывается автоматически. После завершения закрой итоги, чтобы вернуться в штаб. В «Последних рейдах» можно открыть итоги и уточнить исход вручную. «История» по-прежнему хранит только маршруты со снимками.
+Cleanup applies only to new PNGs that Azimut recognizes in the watched folder during a detected raid. Azimut saves the point to disk first, waits for EFT to finish writing the PNG, then asks Windows to move the file to the Recycle Bin on the local drive. If saving the route fails, the file stays in place. Restoring history and importing screenshots manually leave the originals untouched. Azimut never empties the Recycle Bin.
 
-- Выбери режим и период. «Сегодня» начинается в полночь по местному времени, «7 дней» включает сегодня и шесть предыдущих дней. «Всё время» учитывает доступные журналы и архив выбранного режима, в том числе предыдущие сезоны. Рейд относится ко дню начала. Без снимков он виден в штабе, пока доступен соответствующий журнал. Рейды без метки режима и с расчётным временем завершения после сбоя в сводку не попадают.
-- Выживаемость показывает долю исходов «Выжил» среди рейдов с исходами «Выжил», «Погиб», «Пропал без вести», «Покинул рейд» и «Пробежка». Неизвестный результат, переход и обрыв связи исключены. Ручная отметка важнее лога. Длина маршрута учитывает только рейды с двумя и более снимками.
-- «Куда пойти» ранжирует карты по числу активных заданий с известными координатами. Одно задание даёт один балл каждой подходящей карте, даже если там несколько целей. Период статистики не меняет актуальный список заданий. Нажми на локацию, чтобы увидеть цели и список взятых заданий на ней.
-- Под каждой локацией отмечай собранные предметы и ключи. Для расходников указано нужное количество. Отметки общие с вкладками «Предметы» и «Ключи». Если собрана только часть, укажи точное количество на вкладке «Предметы».
+## Automatic Insert
 
-## Профили
+**Automatic Insert** is off by default. The setting persists across restarts. On Steam, press Insert manually. Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. The [map creators' terms](../public/map-terms.txt) also address automation scripts.
 
-Переключатель режима рядом с фильтром ЧВК и Диких по умолчанию стоит на «Авто». Азимут читает событие `Session mode` из журнала игры и раздельно ведёт ПвЕ, ПвП и сезонный ПвП. В рейде приоритет у режима из лога. Между рейдами можно выбрать любой профиль. В истории видны его маршруты и старые записи без метки режима.
+When enabled, the first attempt follows the `GameStarted` log entry by a random 5–13 seconds. If that time has already passed, the countdown starts when you enable the feature. After each attempt, Azimut picks a new interval of 15–35 seconds. Click the × next to the countdown at the bottom of the map to turn it off.
 
-Для сезонного ПвП Азимут ищет ответ о создании профиля в журнале `backend` и подтверждение выбора профиля в `application` в ближайшие две минуты. В «Заданиях» видна дата создания. Статусы и ручные отметки до этой даты исключаются только для сезонного ПвП. Дата сохраняется локально на случай удаления старых журналов. Если при первой настройке нет обеих записей, определить начало сезона автоматически не получится. История рейдов сохраняется целиком.
+Azimut needs an accessible screenshot folder and a detected active raid. It checks that EFT is in focus before each attempt. It skips the attempt if another window has focus or you're holding Shift, Ctrl, Alt, Win or Insert. The timer stops when the game signals the end of the raid. Log entries can arrive late, and the game may ignore an automated key press. The map only updates when a new screenshot has coordinates in its filename.
 
-### Выходы ЧВК и Дикого
+## HQ
 
-- В начале рейда и при просмотре истории Азимут выбирает выходы ЧВК или Дикого. Для сетевого рейда программа сравнивает выбранный профиль и профиль, с которым игра вошла в рейд. Если сравнение невозможно, она ищет роль в настройках группы перед стартом на этой карте. Сами идентификаторы профилей в архив не записываются. Определённую роль показывает зелёная точка. Эта отметка указывает только на роль, доступность конкретных выходов проверяй в игре.
-- Переключать ЧВК и Дикого вручную можно и во время рейда. При следующем распознанном рейде фильтр выбирается заново. Если роль определить не удалось, используется сохранённый ручной фильтр. Автопереключение отключается в настройках «Выходы по роли из лога». В старой истории роль восстанавливается, пока сохранились соответствующие логи.
+Open **HQ** between raids to plan your next run. Click **Map** to return to the map. A new raid opens its map automatically. When the raid ends, close the summary to return to HQ. Use **Recent raids** to reopen a summary or edit the outcome, even for raids without screenshots. **History** lists only routes with saved points.
 
-## Задания
+### Reading your stats
 
-- Открой «Задания». Вкладка «Взяты» показывает активные квесты, «На карте» показывает все задания с точками на этой локации. Поиск работает по всему списку. Нажми на название, чтобы раскрыть условия, и на точку, чтобы приблизить её на карте.
-- Справа можно выбрать «Не взят», «Взят», «Выполнен» или «Провален». Старые события из логов не затирают ручные отметки. Новое событие по тому же заданию обновит статус. Кнопка «Вручную» возвращает статус из лога.
-- Жёлтые флажки показывают цели взятых заданий. Позиции относятся к зонам действий и возможным местам появления предметов. Закрытие отдельных подзадач внутри квеста не отслеживается. Список собран из уведомлений и может быть неполным. События без совпадения в справочнике отмечены как «Без названия».
+- **Today** starts at local midnight. **7 days** includes today and the previous six days. **All time** covers available logs and saved routes for the selected mode, including previous seasons. A raid counts toward the day it started.
+- Raids without screenshots remain visible in HQ while their logs are available. HQ excludes raids with no recorded mode and raids with an estimated end time after a crash.
+- **Survival rate** divides the number of raids marked **Survived** by the total marked **Survived**, **Killed**, **Missing in action**, **Left raid** or **Run-through**. It excludes unknown outcomes, transits and disconnects. Manual outcomes take priority over logs.
+- **Tracked distance** counts only routes with at least two recorded positions.
 
-### Каппа
+### Where to go
 
-Вкладка «Каппа» показывает прогресс только по заданиям, отмеченным в справочнике как обязательные. Статусы общие с «Журналом». Для всех режимов используется один набор данных regular. **Список может быть неполным** и отличаться от текущих требований игры.
+Azimut ranks maps by the number of active quests with known destinations. A quest counts once per map, even if it has several objectives there. Changing the stats period leaves your active quest list unchanged. Click a map to see its objectives and active quests.
 
-В «Каппа → Вещи коллекционера» можно заранее отмечать найденные предметы. Отметка вещи не сдаёт задание и не меняет его статус.
+Check off items and keys under each map as you pack. Quantities show how many to bring. Checkmarks sync with **Items** and **Keys**. If you've packed only part of a stack, enter the exact count under **Items**.
 
-### Что взять в рейд
+## Profiles
 
-- Вкладка «Предметы» показывает, что взять с собой по активным заданиям для закладки, маркировки или использования в рейде. Перед рейдом выбери локацию в фильтре «Взять в рейд». После старта по умолчанию выбрана текущая карта. Количество суммируется по заданиям одной локации. Для взаимозаменяемых предметов указано общее количество. Вещи для поиска и сдачи, продажи и сборки оружия в этот список не входят. Условия по вооружению и экипировке смотри в «Журнале».
-- На вкладке «Ключи» можно выбрать все локации или одну. В штабе по умолчанию видны все карты, в режиме карты выбрана текущая локация. Кнопка с названием локации приближает замок. В рейде переход на другую локацию отключён. Варианты взаимозаменяемых ключей объединены.
-- Ставь галочки вручную или меняй количество кнопками «+» и «−». «Осталось» скрывает отмеченные позиции. Азимут не читает содержимое схрона. Отметки хранятся локально по режимам и отдельно для каждого распознанного сезонного профиля.
+The mode selector next to the PMC and Scav filters defaults to **Auto**. Azimut reads `Session mode` from the game log and tracks PvE, PvP and seasonal PvP separately. During a raid, the logged mode takes priority. Between raids, select any profile. History shows that profile's routes along with older routes that lack a mode.
 
-### Уведомления и ориентиры
+### Seasonal PvP
 
-- По новому снимку в активном рейде Азимут показывает ближайшие цели взятых заданий с учётом высоты. Нажатие на сообщение приближает цель. Настройка «Уведомления о близких целях» работает отдельно от флажков, радиус можно менять между 25, 50 и 100 м. По умолчанию выбран радиус 50 м. Повторное уведомление для той же цели появится после снимка за пределами радиуса плюс 20 м и возвращения. Для распознанной роли Дикого, импорта снимков и просмотра истории уведомления выключены.
-- В настройках «На карте» можно отдельно скрыть флажки, пинг новой позиции, ближайшие ориентиры, подписи на карте и сообщения о начале и конце рейда. Скрытие флажков не останавливает обновление журнала. После снимка внизу слева видны до трёх ближайших ориентиров с расстоянием по прямой. Стрелки указывают направление относительно верха карты. Нажатие приближает соответствующее место.
+Azimut looks for a profile creation response in the `backend` log followed by a profile selection confirmation in `application` within two minutes. **Quests** shows the profile creation date. For seasonal PvP only, Azimut ignores quest statuses and manual marks from before that date. It saves the date locally in case the game removes older logs. If either entry is missing during initial setup, Azimut can't detect the season start automatically. Your full raid history stays available.
 
-## Карты и ограничения
+### PMC and Scav extracts
 
-- Между рейдами нажми название карты вверху, чтобы выбрать локацию вручную. В настройках команда «Открыть снимки» принимает до 500 PNG одного рейда и сортирует их по времени изменения. Ручной просмотр не добавляет записи в историю. В имени файла нет названия локации.
-- Встроены 13 схем. Варианты одной локации используют общую схему. Верх соответствует +Z, правый край +X. Автоэтаж учитывает высоту и границы зданий там, где есть данные. При необходимости переключи этаж вручную.
-- Ctrl + F ищет по выбранной карте. «Слои» управляют отметками. Ключи показаны у замков. Цифра рядом со значком означает группу. Нажми на неё или увеличь масштаб. Фильтры ЧВК и Дикий меняют справочные выходы. Условия и доступность проверяй в игре. Для Терминала нет списка выходов.
-- Азимут раз в секунду проверяет журналы application, push-notifications и errors. При отсутствии логов можно выбрать карту вручную и работать по снимкам без автоматической истории и очистки. При неизвестной локации запись приостанавливается. При аварийном завершении игры метки конца рейда может не быть. Следующий сеанс игры или тайм-аут в три часа закроет такой рейд.
+At the start of a raid and during replay, Azimut filters extracts by role. For online raids, it compares the selected profile with the profile that entered the raid. If it can't compare them, it looks for the role in the pre-raid group settings for that map. Azimut excludes profile IDs from the archive. A green dot marks the detected role. Always check individual extract availability in the game.
 
-## Итоги рейда
+You can switch between PMC and Scav even during a raid. The next detected raid selects the filter again. If the role is unknown, Azimut uses your saved manual filter. To disable automatic switching, turn off **Filter extracts by raid role** in Settings. Azimut can recover roles for older raids while the corresponding logs are available.
 
-После рейда показывается сводка с локацией, доступными данными о роли, режиме и исходе, временем между записями в журнале и числом снимков. Зелёная точка отмечает первую позицию, золотая — последнюю. Рядом указаны ближайшие ориентиры и расстояния до них. Длина маршрута считается по прямым отрезкам между снимками на плоскости карты. Реальный путь может быть длиннее. Для расчёта нужны хотя бы два снимка.
+## Quests
 
-Нажми Esc, чтобы закрыть сводку. В «Истории» кнопка с диаграммой открывает итоги повторно. Рейды без снимков ищи в штабе, в разделе «Последние рейды». При старте следующего рейда автоматически откроется карта. Автопоказ отключается в настройках «Итоги после рейда».
+Open **Quests → Journal**. **Active** shows your current quests. **On map** shows all quests with pins on the current map. Search covers the entire catalog. Click a quest title for its requirements, then click a pin to zoom to the objective.
 
-## Исход рейда
+Use the selector on the right to choose **Not started**, **Active**, **Completed** or **Failed**. Older log events leave manual changes in place. A new event for the same quest updates its status. Click **Manual** to restore the status from the logs.
 
-В «Истории» справа от каждого маршрута есть список исходов. Тот же список доступен на шкале просмотра. Если журнал ошибок EFT содержит явную запись `NetworkGame.GameStopped received. ExitStatus` с отметкой времени внутри рейда, программа показывает результат из лога. Во многих версиях игры этих записей нет. Экран итогов, отключение от сервера и близость к выходу сами по себе не подтверждают ни гибель, ни эвакуацию.
+Yellow flags mark objectives for active quests, including action zones and possible item spawns. Azimut tracks whole quests only. The list comes from game notifications and may be incomplete. Quests missing from the catalog appear as **Unknown quest** with a shortened ID.
 
-Если результата нет, отображается «Не указан». Можно вручную выбрать «Выжил», «Погиб», «Пробежка», «Пропал без вести», «Покинул рейд», «Переход» или «Обрыв связи». Ручная отметка имеет приоритет и сохраняется в локальном хранилище WebView2. Первый пункт списка возвращает исход из игры, если он известен. Автоматический результат хранится вместе с маршрутом в `routes.json`. В истории по-прежнему видны только рейды с сохранёнными точками.
+### Kappa
 
-## История
+**Kappa** counts the quests marked as required in the catalog and shares their statuses with **Journal**. All modes use the same regular dataset. **The list may be incomplete** and may differ from the game's current requirements.
 
-После возврата в меню откроются итоги рейда. Нажми «Разобрать маршрут» или «К карте». На карте нажми «История» и выбери рейд по карте, дате и времени. Число справа показывает количество снимков. Маршрут открывается на последнем снимке.
+Use **Kappa → Collector items** to track items before the quest unlocks. Checking off an item leaves the quest status unchanged. You still need to turn items in through the game.
 
-Используй кнопки ← и →, клавиши со стрелками, ползунок или щёлкни по точке маршрута. Координаты, время, направление, этаж и ближайшие ориентиры соответствуют выбранному снимку. Пройденная часть пути отмечена жёлтым, оставшаяся — серым. «К рейдам» возвращает к списку. Круглая стрелка внизу закрывает просмотр. Начало следующего рейда автоматически закроет архив.
+### What to bring
 
-Если Азимут запущен уже в рейде, он восстанавливает текущую карту и доступные точки. После запуска программа также сверяет время изменения оставшихся PNG с интервалами старых рейдов. Изменённые или скопированные файлы с другой датой могут попасть не в тот рейд. Пустые маршруты в истории не появляются.
+- **Items** lists what to bring for active quests that require stashing items, marking targets or using an item in the raid. Choose a map under **Bring into raid**. Once a raid starts, the current map is selected by default. Counts combine requirements across quests on the same map. Interchangeable items share a total. The list excludes items to find and turn in, sell or use in weapon builds. See **Journal** for weapon and equipment requirements.
+- **Keys** covers one location or all of them. HQ defaults to all maps. The map view defaults to the current location. Click a location name to zoom to the lock. You can't switch locations during a raid. Keys that open the same lock are grouped together.
+- Check items off manually or adjust quantities with **+** and **−**. Select **Remaining** to hide completed entries. Azimut doesn't read your stash. It saves checkmarks locally for each mode and each detected seasonal profile.
 
-## Тепловая карта
+### Alerts and landmarks
 
-В штабе выбери локацию со снимками и нажми значок разворота. На основной карте этот же слой доступен через «Слои». Выбор периода общий со штабом. «Посещения» показывает плотность снимков по всем этажам. Красный цвет обозначает места с наибольшей плотностью для выбранной карты и периода. Частота снимков влияет на результат. «Гибели» учитывает только последний снимок каждого рейда с исходом «Погиб». Место гибели может отличаться от последней записанной позиции. При старте следующего рейда слой выключается.
+During a raid, a new screenshot can trigger an alert for nearby objectives, taking elevation into account. Click the alert to zoom to the objective. **Nearby objective alerts** works independently of quest flags. Choose 25, 50 or 100 m under **Alert radius**. The default is 50 m. To trigger the same alert again, record a position at least 20 m beyond the radius, then return. Alerts are disabled for detected Scav raids, manual imports and history replay.
 
-## Данные
+Under **Settings → Map display**, toggle quest flags, screenshot pings, nearby landmarks, map labels and raid start or end alerts. The journal keeps updating when flags are hidden. After each screenshot, the lower-left panel shows up to three nearby landmarks with straight-line distances. The arrows point relative to the top of the map. Click a landmark to zoom in.
 
-Азимут читает журналы, имена и время изменения PNG. Изображения не анализирует. Память игры не читает, координаты на сервер не отправляет. При включённом автонажатии запрашивает у Windows путь и время запуска процесса активного окна.
+## Maps and limitations
 
-В папке `%APPDATA%\AzimutCustoms` находятся следующие файлы.
+- Between raids, click the map name at the top to choose a location. Under **Settings → Open screenshots**, select up to 500 PNGs from a single raid. Azimut orders them by modification time. Manual imports replace the displayed route without adding an entry to History. Choose the correct map first because PNG filenames don't include the location.
+- Azimut includes 13 maps. Variants of a location share a map. The top points toward +Z and the right edge toward +X. Automatic floor selection uses elevation and building boundaries where available. Switch floors manually if needed.
+- Press <kbd>Ctrl</kbd> + <kbd>F</kbd> to search the current map. Use **Layers** to choose which markers to show. Keys appear at their locks. A number next to an icon indicates a group. Click it or zoom in. The PMC and Scav filters change which extracts you see. Check availability and conditions in the game. Terminal has no extract list.
+- Azimut checks the `application`, `push-notifications` and `errors` logs once per second. Without logs, you can select the map manually and use screenshots, but automatic history and cleanup are unavailable. Recording pauses if the location is unknown. A crash can leave a raid without an end marker. The next game session or a three-hour timeout closes that raid.
 
-| Файл | Содержимое |
+## Raid summary
+
+At the end of a raid, the summary shows the location, time between log entries, screenshot count and any known role, mode and outcome. The green dot marks your first recorded position and the gold dot marks your last. The summary also shows nearby landmarks and distances. Tracked distance adds up the straight lines between recorded positions on the map. This requires at least two screenshots. Your actual route may have been longer.
+
+Press <kbd>Esc</kbd> to close the summary. To reopen it, click the chart icon in **History**. For raids without screenshots, go to **HQ → Recent raids**. The next raid opens its map automatically. To skip the post-raid screen, turn off **Raid summary** in Settings.
+
+## Raid outcomes
+
+In **History**, each route has an outcome selector on the right. You can also use it on the replay timeline. Azimut reads the result when the EFT error log contains a `NetworkGame.GameStopped received. ExitStatus` entry timestamped within the raid. Many game versions omit this entry. Seeing a results screen, disconnecting from a server or standing near an extract doesn't establish whether you died or extracted.
+
+When the log has no result, Azimut shows **Unknown**. Choose **Survived**, **Killed**, **Run-through**, **Missing in action**, **Left raid**, **Transit** or **Disconnected** manually. Your choice takes priority and stays in local WebView2 storage. Select the first option to restore the logged outcome, if available. Azimut stores the automatic outcome in `routes.json` alongside the route.
+
+## History
+
+After returning to the game menu, click **Review route** in the raid summary or return to the map. Open **History** and choose a raid by location, date and time. The number on the right is the screenshot count. Replay starts at the last screenshot.
+
+Use the **←** and **→** buttons, your keyboard's arrow keys or the slider, or click a point on the route. Coordinates, time, heading, floor and nearby landmarks follow the selected screenshot. Yellow shows the route up to that point. Gray shows the rest. **Back to raids** returns to the list. The circular arrow at the bottom closes replay. Starting a new raid closes the archive automatically.
+
+If you launch Azimut mid-raid, it restores the current map and available points. At startup, it also compares the modification times of remaining PNGs with past raid times. Editing or copying a file can change its timestamp and place it in the wrong raid. Routes without recorded positions stay out of History.
+
+## Heatmap
+
+In HQ, select a location with screenshots and click the expand icon. You can also enable the heatmap under **Layers** on the main map. Both views share the same time period.
+
+**Visits** shows screenshot density across all floors. Red marks the highest density for the selected map and period. How often you take screenshots affects the result. **Deaths** uses only the last screenshot from each raid marked **Killed**. The actual death location may differ from your last recorded position. The heatmap switches off when the next raid starts.
+
+## Local data
+
+Azimut reads logs, PNG filenames and file modification times. It doesn't analyze image content, read game memory or send your coordinates to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. Update checks go only to GitHub. Azimut sends no telemetry.
+
+Azimut stores these files under `%APPDATA%\AzimutCustoms`.
+
+| File | Contents |
 | --- | --- |
-| `routes.json` | Карты, режимы, распознанные роли, время и точки маршрутов, включая незаконченный рейд |
-| `logs.txt`, `folder.txt` | Пути к журналам и снимкам |
-| `cleanup.txt`, `auto-insert.txt` | Настройки очистки и автонажатия |
+| `routes.json` | Maps, modes, detected roles, timestamps and route points, including an unfinished raid |
+| `logs.txt`, `folder.txt` | Paths to the log and screenshot folders |
+| `cleanup.txt`, `auto-insert.txt` | Screenshot cleanup and Automatic Insert preferences |
 
-Фильтры, режим просмотра и статусы заданий хранятся локально в WebView2. Из уведомлений сохраняются только идентификатор задания, статус, режим и время события. После удаления PNG единственной копией маршрута может остаться `routes.json`.
+WebView2 stores filters, language preferences, viewing mode, manual raid outcomes and quest statuses locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes.json` may be your only copy of a route.
 
-Разрешение BSG на автоматическую обработку журналов и имён снимков не подтверждено. См. [лицензионное соглашение](https://www.escapefromtarkov.com/legals/license_agreement?lang=ru).
+Battlestate Games has not confirmed permission for automated processing of logs and screenshot filenames. See the [EFT license agreement](https://www.escapefromtarkov.com/legals/license_agreement?lang=en).
 
-## Сборка и тестирование
+## Building and testing
 
-На Windows с Go 1.25.6+ и Node.js 24 запусти `.\build.ps1` в PowerShell. При первой сборке нужен доступ к реестрам npm и Go. Скрипт проверяет геометрию, парсер и отслеживание папки, затем собирает EXE. CLI Wails не требуется. Значок EXE находится в `azimut_windows_amd64.syso`. Для обновления после изменения `public/azimut.svg` выполни `node scripts/icon.mjs` с установленным Edge, затем `windres -I scripts -i scripts/azimut.rc -O coff -o azimut_windows_amd64.syso` с MinGW x64.
+On Windows x64 with Go 1.25.6 or later and Node.js 24, run `.\build.ps1` in PowerShell. The first build needs access to the npm registry and Go module downloads. The script tests map geometry, parsing and folder monitoring, then builds the executable. You don't need the Wails CLI.
 
-Для разработки интерфейса используй `npm run dev`. В браузере можно просматривать карты и искать отметки. Для работы с файлами игры нужен Azimut.exe. Для дополнительных проверок после сборки выполни следующие команды в PowerShell.
+The executable icon lives in `azimut_windows_amd64.syso`. After updating `public/azimut.svg`, run `node scripts/icon.mjs` with Edge installed, then run `windres -I scripts -i scripts/azimut.rc -O coff -o azimut_windows_amd64.syso` with MinGW x64.
+
+Use `npm run dev` to work on the interface. In the browser you can view maps and search for markers. Run `Azimut.exe` to access game files.
+
+After building, run these additional checks in PowerShell.
 
 ```powershell
 node tests/smoke.mjs
 node tests/raids.mjs
 node tests/hq.mjs
 node tests/supplies.mjs
+node tests/language-updates.mjs
 $env:GOCACHE = "$PWD\.work\gocache"
 $env:GOMODCACHE = "$PWD\.work\gomod"
 go test -tags "integration,desktop,production" -run TestDesktop -count=1 .
 ```
 
-Первый тест проверяет интерфейс в Edge. Второй проверяет переключение карт, настройки и архив. Третий проверяет штаб, рекомендации и тепловой слой на тестовых данных. Четвёртый проверяет список вещей, ключи, Каппу и уведомления. Последняя команда запускает скрытое окно WebView2 и проверяет цикл рейда с отправкой специально созданного временного файла в корзину.
+The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.

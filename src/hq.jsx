@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.mjs'
 import React, { useState } from 'react'
 import {
   Crosshair,
@@ -41,15 +42,18 @@ export function HeatSwitch({ value, change }) {
   return (
     <div className="hqChoice">
       <button aria-pressed={value === 'visits'} onClick={() => change('visits')}>
-        Посещения
+        {t('Посещения', 'Visits')}
       </button>
       <button
         aria-pressed={value === 'deaths'}
-        title="Последние снимки рейдов с исходом «Погиб»"
+        title={t(
+          'Последние снимки рейдов с исходом «Погиб»',
+          'Last screenshot from each raid where you were killed',
+        )}
         onClick={() => change('deaths')}
       >
         <Skull size={14} />
-        Гибели
+        {t('Гибели', 'Deaths')}
       </button>
     </div>
   )
@@ -60,15 +64,20 @@ export function HeatLegend({ kind, points }) {
       {points.length ? (
         <>
           <span>
-            {kind === 'deaths' ? 'Последние снимки перед гибелью' : 'Снимки'} · {points.length}
+            {kind === 'deaths'
+              ? t('Последние снимки перед гибелью', 'Last screenshots before death')
+              : t('Снимки', 'Screenshots')}{' '}
+            · {points.length}
           </span>
-          <small>Реже</small>
+          <small>{t('Реже', 'Low')}</small>
           <i />
-          <small>Чаще</small>
+          <small>{t('Чаще', 'High')}</small>
         </>
       ) : (
         <span>
-          {kind === 'deaths' ? 'Нет маршрутов с исходом «Погиб»' : 'Нет снимков за этот период'}
+          {kind === 'deaths'
+            ? t('Нет маршрутов с исходом «Погиб»', 'No routes ending in death')
+            : t('Нет снимков за этот период', 'No screenshots in this period')}
         </span>
       )}
     </div>
@@ -79,9 +88,9 @@ export function HeatPanel({ kind, setKind, period, setPeriod, points, hide }) {
     <div className="heatPanel surface">
       <div>
         <Flame size={17} />
-        Тепловая карта
+        {t('Тепловая карта', 'Heatmap')}
         <select
-          aria-label="Период тепловой карты"
+          aria-label={t('Период тепловой карты', 'Heatmap period')}
           value={period}
           onChange={(e) => setPeriod(e.target.value)}
         >
@@ -91,7 +100,7 @@ export function HeatPanel({ kind, setKind, period, setPeriod, points, hide }) {
             </option>
           ))}
         </select>
-        <button title="Скрыть тепловую карту" onClick={hide}>
+        <button title={t('Скрыть тепловую карту', 'Hide heatmap')} onClick={hide}>
           <X size={15} />
         </button>
       </div>
@@ -132,8 +141,8 @@ function PackingList({ items, keys, marks, savePacking }) {
           onClick={() => savePacking({ [row.id]: marks[row.id] ? 0 : 1 })}
         >
           {marks[row.id] ? <Check size={14} /> : <KeyRound size={14} />}
-          {row.locks.map((k) => k.title).join(' или ')}
-          {row.optional ? ' · по желанию' : ''}
+          {row.locks.map((k) => k.title).join(t(' или ', ' or '))}
+          {row.optional ? t(' · по желанию', ' · optional') : ''}
         </button>
       ))}
     </div>
@@ -167,7 +176,7 @@ export function Headquarters({
   const maps = Array.from(byMap.keys())
   const map = byMap.has(heatMap) ? heatMap : maps[0]
   const pts = byMap.get(map)?.[kind] || noPoints
-  const date = new Date(midnight).toLocaleDateString('ru-RU', {
+  const date = new Date(midnight).toLocaleDateString(locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -176,7 +185,7 @@ export function Headquarters({
     <div className="headquarters">
       <div className="hqWrap">
         <div className="hqHeading">
-          <h1>Штаб</h1>
+          <h1>{t('Штаб', 'HQ')}</h1>
           <time>{date}</time>
           <div className="hqChoice">
             {Object.entries(periods).map(([id, name]) => (
@@ -190,64 +199,70 @@ export function Headquarters({
         <div className="hqStats">
           <Stat
             icon={Crosshair}
-            label="Рейды"
+            label={t('Рейды', 'Raids')}
             value={runs.length}
             hint={
-              'ЧВК · ' +
+              t('ЧВК · ', 'PMC · ') +
               runs.filter((r) => r.Side === 'pmc').length +
-              '　Дикий · ' +
+              t('　Дикий · ', '　Scav · ') +
               runs.filter((r) => r.Side === 'scav').length
             }
           />
           <Stat
             icon={ShieldCheck}
-            label="Выживаемость"
+            label={t('Выживаемость', 'Survival rate')}
             value={known ? Math.round((survived * 100) / known) + '%' : '—'}
             hint={
               known
-                ? 'Выжил · ' + survived + ' из ' + known + ' с известным исходом'
-                : 'Нет подтверждённых исходов'
+                ? t(
+                    `Выжил · ${survived} из ${known} с известным исходом`,
+                    `${survived} survived · ${known} known outcomes`,
+                  )
+                : t('Нет подтверждённых исходов', 'No confirmed outcomes')
             }
           />
           <Stat
             icon={Timer}
-            label="В рейдах"
+            label={t('В рейдах', 'Time in raids')}
             value={
               minutes >= 60
-                ? Math.floor(minutes / 60) + ' ч ' + (minutes % 60) + ' мин'
-                : minutes + ' мин'
+                ? Math.floor(minutes / 60) + t(' ч ', ' h ') + (minutes % 60) + t(' мин', ' min')
+                : minutes + t(' мин', ' min')
             }
             hint={
               runs.length
-                ? 'В среднем ' + Math.round(duration / runs.length / 60000) + ' мин'
-                : 'По журналу игры'
+                ? t('В среднем ', 'Average · ') +
+                  Math.round(duration / runs.length / 60000) +
+                  t(' мин', ' min')
+                : t('По журналу игры', 'From game logs')
             }
           />
           <Stat
             icon={Route}
-            label="Путь по снимкам"
+            label={t('Путь по снимкам', 'Tracked distance')}
             value={
               !routes
                 ? '—'
                 : length >= 1000
-                  ? (length / 1000).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' км'
-                  : Math.round(length) + ' м'
+                  ? (length / 1000).toLocaleString(locale, { maximumFractionDigits: 2 }) +
+                    t(' км', ' km')
+                  : Math.round(length) + t(' м', ' m')
             }
-            hint={'Маршрутов от 2 точек · ' + routes}
+            hint={t('Маршрутов от 2 точек · ', 'Routes with 2+ points · ') + routes}
           />
         </div>
         <div className="hqMiddle">
           <div className="hqCard heatCard">
             <div className="hqTitle">
               <Flame />
-              Тепловая карта <HeatSwitch value={kind} change={setKind} />
+              {t('Тепловая карта', 'Heatmap')} <HeatSwitch value={kind} change={setKind} />
             </div>
             {map ? (
               <>
                 <div className="heatPreview">
                   <RoutePreview location={locations[map]} points={pts} heat />
                   <select
-                    aria-label="Локация тепловой карты"
+                    aria-label={t('Локация тепловой карты', 'Heatmap location')}
                     value={map}
                     onChange={(e) => setHeatMap(e.target.value)}
                   >
@@ -257,7 +272,10 @@ export function Headquarters({
                       </option>
                     ))}
                   </select>
-                  <button title="Развернуть тепловую карту" onClick={() => openHeat(map)}>
+                  <button
+                    title={t('Развернуть тепловую карту', 'Expand heatmap')}
+                    onClick={() => openHeat(map)}
+                  >
                     <Expand size={18} />
                   </button>
                   <small>
@@ -269,18 +287,21 @@ export function Headquarters({
             ) : (
               <div className="hqEmpty">
                 <Camera />
-                За этот период нет снимков.
+                {t('За этот период нет снимков.', 'No screenshots in this period.')}
                 <br />
-                Выбери другой период или сделай снимок в рейде.
+                {t(
+                  'Выбери другой период или сделай снимок в рейде.',
+                  'Pick another period or take a screenshot in a raid.',
+                )}
               </div>
             )}
           </div>
           <div className="hqCard hqPlans">
             <div className="hqTitle">
               <Flag />
-              Куда пойти
+              {t('Куда пойти', 'Where to go')}
               <button onClick={openQuests}>
-                Взято · {activeCount}
+                {t('Взято', 'Active')} · {activeCount}
                 <ChevronRight size={15} />
               </button>
             </div>
@@ -294,7 +315,9 @@ export function Headquarters({
                         <i>
                           <b style={{ width: (titles.length / ranks[0].titles.length) * 100 + '%' }} />
                         </i>
-                        {!items.length && !keys.length && <small>Брать ничего не нужно</small>}
+                        {!items.length && !keys.length && (
+                          <small>{t('Брать ничего не нужно', 'Nothing to bring')}</small>
+                        )}
                         <span>{titles.length}</span>
                         <ChevronRight size={16} />
                       </div>
@@ -308,44 +331,60 @@ export function Headquarters({
               <div className="hqEmpty">
                 <MapPin />
                 {activeCount
-                  ? 'У взятых заданий нет известных точек.'
-                  : 'Отметь взятые задания, чтобы выбрать локацию.'}
+                  ? t(
+                      'У взятых заданий нет известных точек.',
+                      'No known locations for your active quests.',
+                    )
+                  : t(
+                      'Отметь взятые задания, чтобы выбрать локацию.',
+                      'Mark quests as active to see where to go.',
+                    )}
                 <button onClick={openQuests}>
-                  Открыть задания
+                  {t('Открыть задания', 'Open quests')}
                   <ChevronRight size={15} />
                 </button>
               </div>
             )}
             {ranks.length > 0 && (
-              <div className="hqNote">Нажми на предмет или ключ, чтобы отметить его как взятый.</div>
+              <div className="hqNote">
+                {t(
+                  'Нажми на предмет или ключ, чтобы отметить его как взятый.',
+                  'Click an item or key to mark it as packed.',
+                )}
+              </div>
             )}
           </div>
         </div>
         <div className="hqCard hqRecent">
           <div className="hqTitle">
             <History />
-            Последние рейды
+            {t('Последние рейды', 'Recent raids')}
             {runs.length > 4 && (
               <button onClick={() => setMore(!more)}>
-                {more ? 'Свернуть' : 'Все рейды · ' + runs.length}
+                {more ? t('Свернуть', 'Show less') : t('Все рейды · ', 'All raids · ') + runs.length}
                 <ChevronRight size={15} />
               </button>
             )}
           </div>
-          {!runs.length && <div className="hqNote">За этот период нет завершённых рейдов.</div>}
+          {!runs.length && (
+            <div className="hqNote">
+              {t('За этот период нет завершённых рейдов.', 'No completed raids in this period.')}
+            </div>
+          )}
           {runs.slice(0, more ? undefined : 4).map((r) => {
             const outcome = results[r.Start] || r.Outcome
             return (
               <button className="hqRun" key={r.Start} onClick={() => showReport(r)}>
                 <time>
-                  {new Date(r.Start).toLocaleString('ru-RU', {
+                  {new Date(r.Start).toLocaleString(locale, {
                     day: '2-digit',
                     month: '2-digit',
                     hour: '2-digit',
+                    hourCycle: 'h23',
                     minute: '2-digit',
                   })}
                 </time>
-                <strong>{locations[r.Map]?.title || 'Локация неизвестна'}</strong>
+                <strong>{locations[r.Map]?.title || t('Локация неизвестна', 'Unknown location')}</strong>
                 <span>{roles[r.Side] || '—'}</span>
                 <span>
                   <Timer size={14} />
@@ -355,7 +394,9 @@ export function Headquarters({
                   <Camera size={14} />
                   {r.Points?.length || 0}
                 </span>
-                <span className={'outcome ' + (outcome || '')}>{outcomes[outcome] || 'Не указан'}</span>
+                <span className={'outcome ' + (outcome || '')}>
+                  {outcomes[outcome] || t('Не указан', 'Unknown')}
+                </span>
                 <ChevronRight size={16} />
               </button>
             )

@@ -1,68 +1,73 @@
 <div align="center">
   <img src="public/azimut.svg" width="82" height="82" alt="">
-  <h1>Азимут</h1>
-  <p><strong>Карта Escape from Tarkov для второго монитора</strong></p>
-  <p>Выбери локацию по заданиям, собери рюкзак и разбери маршрут после рейда.</p>
+  <h1>Azimut</h1>
+  <p><strong>An Escape from Tarkov map for your second monitor</strong></p>
+  <p>Pick a map based on your quests, pack the right keys and gear, then replay your route after the raid.</p>
   <p>
-    <a href="https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut.exe"><img alt="Скачать Azimut.exe для Windows x64" src="https://img.shields.io/badge/Скачать-Azimut.exe-ffc267?style=for-the-badge&labelColor=212c30"></a>
-    <a href="https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut-windows-x64.zip"><img alt="Скачать ZIP для Windows x64" src="https://img.shields.io/badge/Windows_x64-ZIP-79e0b8?style=for-the-badge&labelColor=212c30"></a>
+    <a href="https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut.exe"><img alt="Download Azimut.exe for Windows x64" src="https://img.shields.io/badge/Download-Azimut.exe-ffc267?style=for-the-badge&labelColor=212c30"></a>
+    <a href="https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut-windows-x64.zip"><img alt="Download ZIP for Windows x64" src="https://img.shields.io/badge/Windows_x64-ZIP-79e0b8?style=for-the-badge&labelColor=212c30"></a>
   </p>
   <p>
-    <a href="https://github.com/Gorefistus/Azimut/releases">Все версии</a> ·
-    <a href="docs/guide.md">Руководство</a> ·
-    <a href="#сборка">Сборка</a> ·
-    <a href="https://github.com/Gorefistus/Azimut/issues">Сообщить об ошибке</a>
+    <a href="https://github.com/Gorefistus/Azimut/releases">All releases</a> ·
+    <a href="docs/guide.md">User guide</a> ·
+    <a href="#build-from-source">Build from source</a> ·
+    <a href="https://github.com/Gorefistus/Azimut/issues">Report a bug</a>
   </p>
 </div>
 
-![Штаб Азимута со статистикой рейдов, тепловой картой и рекомендациями по заданиям](docs/images/headquarters.png)
+![Azimut HQ showing raid stats, a heatmap and suggested maps for active quests](docs/images/headquarters.png)
 
-**До рейда** загляни в «Штаб → Куда пойти». Сверху окажутся локации, где можно продвинуть больше всего взятых заданий. Под каждой картой видны нужные предметы, их количество и ключи. Отмечай собранное прямо в штабе. Те же галочки появятся в «Заданиях».
+**Before a raid**, open **HQ → Where to go**. Maps with the most active quests appear first. Each map lists the keys and quantities of items to bring. Check them off as you pack. Your checklist stays in sync with **Quests**.
 
-**В рейде** Азимут открывает локацию по журналу игры. Сделай снимок встроенной командой EFT, и на карте появятся твоя позиция, направление взгляда и ближайшие ориентиры. **Позиция обновляется с каждым новым снимком.** Пунктир соединяет известные точки по прямой.
+**During a raid**, Azimut opens the map it detects in the game log. Take an in-game screenshot to see your position, heading and nearby landmarks. **Your position updates with each new screenshot.** A dotted line connects recorded positions in straight segments.
 
-**После рейда** открой итоги и пройди маршрут по точкам. Сравни, где ты чаще бываешь и где сделаны последние снимки перед гибелью. Тепловая карта в штабе покажет оба варианта за выбранный период.
+**After a raid**, open the summary and step through your route. The heatmap in HQ shows where you took the most screenshots or where you last recorded a position before dying.
 
-| Карта рейда | Итоги и маршрут |
+| Raid map | Summary and route |
 | :---: | :---: |
-| [![Позиция на карте, цели заданий и ориентиры](docs/images/map.png)](docs/images/map.png) | [![Итоги рейда с маршрутом и расстоянием](docs/images/report.png)](docs/images/report.png) |
+| [![Player position, quest objectives and nearby landmarks](docs/images/map.png)](docs/images/map.png) | [![Raid summary showing the route and tracked distance](docs/images/report.png)](docs/images/report.png) |
 
-## Первый запуск
+## Quick start
 
-1. Скачай [Azimut.exe](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut.exe) или распакуй [ZIP](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut-windows-x64.zip). Для запуска нужны **Windows x64** и [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Карты и справочник уже внутри.
-2. Запусти `Azimut.exe`. Перенеси окно на второй монитор сочетанием <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>←</kbd> или <kbd>→</kbd>. Клавиша <kbd>F11</kbd> переключает полноэкранный режим.
-3. Открой настройки и проверь статус «Логи подключены». Если игра не найдена, укажи папку `Logs` из каталога EFT. Проверь путь к снимкам. Обычно это `Документы\Escape from Tarkov\Screenshots`.
-4. В настройках управления EFT назначь снимок экрана на <kbd>Insert</kbd> и нажми её в рейде. Азимут берёт координаты из **имени PNG**. У снимков Steam и «Ножниц» Windows таких координат нет.
+1. Download [Azimut.exe](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut.exe) or extract the [ZIP](https://github.com/Gorefistus/Azimut/releases/latest/download/Azimut-windows-x64.zip). You need **Windows x64** and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Maps and quest data come with the app.
+2. Run `Azimut.exe`. Press <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>←</kbd> or <kbd>→</kbd> to move the window to your second monitor. Press <kbd>F11</kbd> for full screen.
+3. Open **Settings** and look for **Logs connected**. If Azimut can't find the game, select the `Logs` folder in your EFT installation. Check the screenshot folder too. The default is `Documents\Escape from Tarkov\Screenshots`.
+4. In EFT's controls, bind the in-game screenshot action to <kbd>Insert</kbd>. Press it during a raid. Azimut reads coordinates from the **PNG filename**. Steam screenshots and Windows Snipping Tool captures lack those coordinates.
 
 > [!IMPORTANT]
-> **Снимки в корзину после записи** включены по умолчанию. Чтобы сохранить оригиналы, отключи этот пункт до первого снимка. [Как работает автоочистка](docs/guide.md#снимки-в-корзину)
+> **Recycle screenshots after saving** is on by default. To keep the originals, turn it off before your first screenshot. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## Задания и профили
+## What's new in 1.1.0
 
-| Что нужно | Где найти |
+- **English and Russian.** Azimut uses Russian if your Windows display language is Russian and English otherwise. Switch languages between raids under **Settings → Language**.
+- **In-app updates.** Azimut checks GitHub Releases on startup and every six hours. You can also check in **Settings**. Prompts wait until you're out of the raid. You choose when to download. [How updates work](docs/guide.md#updates)
+
+## Quests and profiles
+
+| Goal | Where to look |
 | --- | --- |
-| Отметить взятое или завершённое задание | **Журнал** подхватывает события из логов. Пропущенные статусы можно выставить вручную. |
-| Найти цель | **Карта** показывает жёлтые флажки и предупреждает о близких целях при обновлении позиции. |
-| Проверить снаряжение | **Предметы** показывают, что взять в рейд для закладки, маркировки или использования. **Ключи** помогут найти нужный замок. |
-| Отследить путь к Каппе | **Каппа** показывает прогресс по справочнику и отдельный список вещей коллекционера. Список заданий может быть неполным. |
-| Уточнить результат | **Последние рейды** в штабе позволяют указать исход вручную, если игра не записала его в лог. |
+| Track accepted and completed quests | **Journal** picks up quest events from the logs. Set missing statuses manually. |
+| Find an objective | **Map** marks objectives with yellow flags and can alert you when a new screenshot puts you near one. |
+| Pack for a raid | **Items** lists what to bring for stashing, marking targets or using in a raid. **Keys** shows where to use each key. |
+| Work toward Kappa | **Kappa** tracks required quests and includes a separate Collector checklist. The quest list may be incomplete. |
+| Record a raid outcome | Open **HQ → Recent raids** to enter an outcome the game didn't log. |
 
-**ПвЕ, ПвП и сезонный ПвП** ведутся отдельно. По умолчанию Азимут определяет режим по журналу игры. Между рейдами профиль можно сменить вручную. [Как определяется начало сезона и роль ЧВК или Дикого](docs/guide.md#профили)
+Azimut tracks **PvE, PvP and seasonal PvP** separately. By default, it detects your mode from the game log. You can switch profiles between raids. [How season detection and PMC or Scav filters work](docs/guide.md#profiles)
 
-## Данные и правила игры
+## Privacy and game rules
 
-История маршрутов и настройки остаются на компьютере. Азимут читает журналы игры, имена и время изменения PNG. Он не анализирует изображения, не читает память игры и не отправляет координаты на сервер. [Где хранятся данные](docs/guide.md#данные)
+Your routes and settings stay on your PC. Azimut reads game logs, PNG filenames and file modification times. It doesn't analyze image content, read game memory or send coordinates to a server. Update checks go to GitHub. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
 
 > [!WARNING]
-> **Автообновление по Insert выключено по умолчанию.** Автоматическое нажатие клавиши может нарушать [правила Steam о макросах](https://store.steampowered.com/subscriber_agreement/#4) и привести к ограничениям аккаунта. Для Steam используй ручной ввод.
+> **Automatic Insert is off by default.** Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. On Steam, press Insert manually.
 >
-> В [условиях авторов карт](public/map-terms.txt) прямо упомянуты скрипты автоматизации. Согласие на использование карт с автонажатием Insert не подтверждено. Рекомендуем делать снимки вручную.
+> The [map creators' terms](public/map-terms.txt) explicitly mention automation scripts. Permission to use the maps with Automatic Insert is unconfirmed. We recommend taking screenshots manually.
 >
-> Азимут — неофициальный проект. Разрешение Battlestate Games на автоматическую обработку журналов и имён снимков не подтверждено. Перед использованием ознакомься с [лицензионным соглашением EFT](https://www.escapefromtarkov.com/legals/license_agreement?lang=ru).
+> Azimut is an unofficial project. Battlestate Games has not confirmed permission for automated processing of logs and screenshot filenames. Review the [EFT license agreement](https://www.escapefromtarkov.com/legals/license_agreement?lang=en) before using Azimut.
 
-## Сборка
+## Build from source
 
-Для сборки под Windows x64 понадобятся Go 1.25.6 или новее и Node.js 24. При первом запуске нужен доступ к реестрам npm и Go.
+On Windows x64, install Go 1.25.6 or later and Node.js 24. The first build needs access to the npm registry and Go module downloads.
 
 ```powershell
 git clone https://github.com/Gorefistus/Azimut.git
@@ -70,13 +75,12 @@ cd Azimut
 .\build.ps1
 ```
 
-Скрипт установит зависимости, запустит тесты и соберёт `build\Azimut.exe`. Устанавливать Wails CLI отдельно не требуется. [Разработка и дополнительные проверки](docs/guide.md#сборка-и-тестирование)
+The script installs dependencies, runs the tests and builds `build\Azimut.exe`. You don't need the Wails CLI. [Development and additional tests](docs/guide.md#building-and-testing)
 
-## Источники и лицензии
+## Credits and licenses
 
-- [Лицензии библиотек и компонентов](public/THIRD-PARTY.txt).
-
-- [Векторные карты](https://github.com/the-hideout/tarkov-dev-svg-maps) от Shebuka и участников The Hideout. Изменены цвета, поворот и отображение этажей. Схемы и эти изменения распространяются на условиях [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). См. [текст лицензии](public/map-license.txt) и [условия авторов](public/map-terms.txt). Только для некоммерческого использования. Авторы запрещают использование в читах.
-- [Границы и этажи](https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json) от tarkov.dev, [MIT](public/data-license.txt). Растровые планы Лаборатории, Лабиринта и Ледокола от [tarkov.dev](https://tarkov.dev/).
-- [Справочник tarkov.dev](https://tarkov.dev/api), набор данных regular. Включены выходы, замки, контейнеры, ориентиры и задания. Для трёх режимов используется один справочник целей. Названия ориентиров дополнены разговорными вариантами, их координаты приблизительные.
-- [Tarkov Monitor](https://github.com/the-hideout/TarkovMonitor) и [TarkMap](https://github.com/kidkoala1/TarkMap) использованы как справка по форматам имён.
+- [Third-party libraries and components](public/THIRD-PARTY.txt).
+- [Vector maps](https://github.com/the-hideout/tarkov-dev-svg-maps) by Shebuka and The Hideout contributors. Azimut changes the colors, rotation and floor display. The maps and these changes are available under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) for noncommercial use only. The authors prohibit use in cheats. See the [license](public/map-license.txt) and [authors' terms](public/map-terms.txt).
+- [Map bounds and floors](https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json) by tarkov.dev under the [MIT license](public/data-license.txt). Raster plans for The Lab, The Labyrinth and Icebreaker come from [tarkov.dev](https://tarkov.dev/).
+- The [tarkov.dev API](https://tarkov.dev/api) provides extracts, locks, containers, landmarks and quests from the regular dataset. All three modes use the same objective data. Azimut adds community callouts. Landmark coordinates are approximate.
+- [Tarkov Monitor](https://github.com/the-hideout/TarkovMonitor) and [TarkMap](https://github.com/kidkoala1/TarkMap) served as references for screenshot filename formats.

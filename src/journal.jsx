@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.mjs'
 import React, { useState } from 'react'
 import { Flag, MapPin, ChevronDown, X, Check, Navigation, RotateCcw } from 'lucide-react'
 import { locations, normal } from './geo.mjs'
@@ -8,14 +9,16 @@ import { questMaps } from './hq.mjs'
 
 export function Profile({ value, detected, locked, onChange }) {
   return (
-    <label className="modeChoice" title="Режим игры">
+    <label className="modeChoice" title={t('Режим игры', 'Game mode')}>
       <select
         value={locked || value}
         disabled={!!locked}
         onChange={(e) => onChange(e.target.value)}
-        aria-label="Режим игры"
+        aria-label={t('Режим игры', 'Game mode')}
       >
-        <option value="auto">Авто · {modes[detected] || 'нет данных'}</option>
+        <option value="auto">
+          {t('Авто', 'Auto')} · {modes[detected] || t('нет данных', 'unknown')}
+        </option>
         {Object.entries(modes).map(([id, title]) => (
           <option key={id} value={id}>
             {title}
@@ -30,14 +33,14 @@ export function DisplayOptions({ filters, onToggle }) {
   return (
     <div className="displayOptions">
       {Object.entries({
-        quest: 'Цели активных заданий',
-        questAlerts: 'Уведомления о близких целях',
-        ping: 'Пинг нового снимка',
-        nearby: 'Ближайшие ориентиры',
-        label: 'Подписи ориентиров',
-        alerts: 'Начало и конец рейда',
-        report: 'Итоги после рейда',
-        autoSide: 'Выходы по роли из лога',
+        quest: t('Цели активных заданий', 'Active quest objectives'),
+        questAlerts: t('Уведомления о близких целях', 'Nearby objective alerts'),
+        ping: t('Пинг нового снимка', 'Ping on new screenshot'),
+        nearby: t('Ближайшие ориентиры', 'Nearby landmarks'),
+        label: t('Подписи ориентиров', 'Landmark labels'),
+        alerts: t('Начало и конец рейда', 'Raid start and end alerts'),
+        report: t('Итоги после рейда', 'Raid summary'),
+        autoSide: t('Выходы по роли из лога', 'Filter extracts by raid role'),
       }).map(([key, title]) => (
         <button
           key={key}
@@ -64,15 +67,16 @@ export function QuestPanel(props) {
     <aside className="surface questPanel">
       <div className="panelTitle">
         <div>
-          Задания <small>{modes[mode]}</small>
+          {t('Задания', 'Quests')} <small>{modes[mode]}</small>
         </div>
-        <button onClick={close} title="Закрыть задания">
+        <button onClick={close} title={t('Закрыть задания', 'Close quests')}>
           <X size={17} />
         </button>
       </div>
       {seasonStart ? (
         <div className="seasonDate">
-          Задания профиля с {new Date(seasonStart).toLocaleDateString('ru-RU')}
+          {t('Задания профиля с', 'Profile quests since')}{' '}
+          {new Date(seasonStart).toLocaleDateString(locale)}
         </div>
       ) : null}
       <JournalTabs tab={tab} setTab={setTab} />
@@ -108,7 +112,7 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
       (a, b) =>
         Number(!!details(a.id).collector) - Number(!!details(b.id).collector) ||
         details(a.id).level - details(b.id).level ||
-        a.title.localeCompare(b.title, 'ru'),
+        a.title.localeCompare(b.title, locale),
     )
   else
     matches.sort(
@@ -122,7 +126,7 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
       {!kappa && (
         <>
           <input
-            placeholder="Поиск по всем заданиям"
+            placeholder={t('Поиск по всем заданиям', 'Search all quests')}
             value={query}
             onChange={(e) => search(e.target.value)}
           />
@@ -135,33 +139,41 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
               }}
             >
               <MapPin size={14} />
-              Взятые · {location.title}
+              {t('Взятые', 'Active')} · {location.title}
             </button>
           )}
           <div className="switch questTabs">
-            {Object.entries({ active: 'Взяты', here: 'На карте', done: 'Готовы', all: 'Все' }).map(
-              ([key, title]) => (
-                <button
-                  key={key}
-                  className={!query && filter === key ? 'chosen' : ''}
-                  onClick={() => {
-                    search('')
-                    setFilter(key)
-                  }}
-                >
-                  {title}
-                </button>
-              ),
-            )}
+            {Object.entries({
+              active: t('Взяты', 'Active'),
+              here: t('На карте', 'On map'),
+              done: t('Готовы', 'Done'),
+              all: t('Все', 'All'),
+            }).map(([key, title]) => (
+              <button
+                key={key}
+                className={!query && filter === key ? 'chosen' : ''}
+                onClick={() => {
+                  search('')
+                  setFilter(key)
+                }}
+              >
+                {title}
+              </button>
+            ))}
           </div>
           <div className="questInfo">
-            {query ? 'Найдено' : filter === 'here' ? location.title : 'Заданий'} · {matches.length}
+            {query
+              ? t('Найдено', 'Results')
+              : filter === 'here'
+                ? location.title
+                : t('Заданий', 'Quests')}{' '}
+            · {matches.length}
             {!visible ? (
               <button className="gold" onClick={show}>
-                Показать цели
+                {t('Показать цели', 'Show objectives')}
               </button>
             ) : (
-              <span>По логам и вручную</span>
+              <span>{t('По логам и вручную', 'Logs and manual updates')}</span>
             )}
           </div>
         </>
@@ -170,10 +182,13 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
         {!matches.length && (
           <p>
             {query
-              ? 'Ничего не найдено'
+              ? t('Ничего не найдено', 'No matches')
               : filter === 'active'
-                ? 'Нет взятых заданий. Найди задание через поиск или открой вкладку «Все».'
-                : 'В этом разделе пока нет заданий.'}
+                ? t(
+                    'Нет взятых заданий. Найди задание через поиск или открой вкладку «Все».',
+                    'No active quests. Search for a quest or open the All tab.',
+                  )
+                : t('В этом разделе пока нет заданий.', 'No quests here yet.')}
           </p>
         )}
         {matches.map((q) => {
@@ -184,10 +199,12 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                 <button className="qTitle" aria-expanded={open} onClick={() => expand(open ? '' : q.id)}>
                   <ChevronDown size={14} />
                   <span>{q.title}</span>
-                  {!kappa && details(q.id)?.kappa && <small className="kappaBadge">Каппа</small>}
+                  {!kappa && details(q.id)?.kappa && (
+                    <small className="kappaBadge">{t('Каппа', 'Kappa')}</small>
+                  )}
                 </button>
                 <select
-                  aria-label={'Статус · ' + q.title}
+                  aria-label={t('Статус · ', 'Status · ') + q.title}
                   value={q.status}
                   onChange={(e) => onChange(q.id, e.target.value)}
                 >
@@ -205,20 +222,34 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                     {location.title} · {q.targets.length}
                   </button>
                 ) : (
-                  <span>{q.missing ? 'Нет в справочнике' : 'Нет точек здесь'}</span>
+                  <span>
+                    {q.missing
+                      ? t('Нет в справочнике', 'Not in catalog')
+                      : t('Нет точек здесь', 'No pins here')}
+                  </span>
                 )}
                 {q.manual ? (
-                  <button title="Вернуть статус из логов" onClick={() => onChange(q.id, null)}>
+                  <button
+                    title={t('Вернуть статус из логов', 'Restore status from logs')}
+                    onClick={() => onChange(q.id, null)}
+                  >
                     <RotateCcw size={12} />
-                    Вручную
+                    {t('Вручную', 'Manual')}
                   </button>
                 ) : (
-                  <span>{profile?.[q.id] ? 'Из лога' : ''}</span>
+                  <span>{profile?.[q.id] ? t('Из лога', 'From log') : ''}</span>
                 )}
               </div>
               {open && (
                 <div className="objectives">
-                  {q.missing && <p>Игра передала только идентификатор. Координаты неизвестны.</p>}
+                  {q.missing && (
+                    <p>
+                      {t(
+                        'Игра передала только идентификатор. Координаты неизвестны.',
+                        'The game logged only the quest ID. Coordinates are unknown.',
+                      )}
+                    </p>
+                  )}
                   {q.objectives.map(({ hint, points }, i) => (
                     <div key={i}>
                       <p>{hint}</p>
@@ -228,11 +259,11 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                           <small key={id}>{locations[id].title} </small>
                         ))}
                       {q.targets
-                        .filter((t) => t.hint === hint)
-                        .map((t, j) => (
-                          <button key={j} onClick={() => choose(t)}>
+                        .filter((point) => point.hint === hint)
+                        .map((point, j) => (
+                          <button key={j} onClick={() => choose(point)}>
                             <Flag size={12} />
-                            Точка {j + 1}
+                            {t('Точка', 'Pin')} {j + 1}
                           </button>
                         ))}
                     </div>
@@ -245,8 +276,14 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
       </div>
       <p>
         {kappa
-          ? 'Один справочник для всех режимов. Условия в игре могут отличаться.'
-          : 'Логи могут быть неполными. Новый статус из игры заменит ручную отметку.'}
+          ? t(
+              'Один справочник для всех режимов. Условия в игре могут отличаться.',
+              'All modes share one quest list. In-game requirements may vary.',
+            )
+          : t(
+              'Логи могут быть неполными. Новый статус из игры заменит ручную отметку.',
+              'Game logs may be incomplete. New log entries override manual status updates.',
+            )}
       </p>
     </>
   )
@@ -255,7 +292,7 @@ export function Nearby({ items, position, choose }) {
   if (!items.length) return null
   return (
     <div className="surface nearby">
-      <small>Ближайшие ориентиры</small>
+      <small>{t('Ближайшие ориентиры', 'Nearby landmarks')}</small>
       {items.map((p) => (
         <button key={p.title} onClick={() => choose(p)} title={p.hint || p.title}>
           <Navigation
@@ -268,7 +305,10 @@ export function Nearby({ items, position, choose }) {
             }}
           />
           <span>{p.title}</span>
-          <b>{Math.round(p.distance)} м</b>
+          <b>
+            {Math.round(p.distance)}
+            {t(' м', ' m')}
+          </b>
         </button>
       ))}
     </div>

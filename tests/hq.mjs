@@ -30,7 +30,7 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 4598 } })
 let browser
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true })
-  const p = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const p = await browser.newPage({ locale: 'ru-RU', viewport: { width: 1440, height: 900 } })
   const errors = []
   p.on('pageerror', (e) => {
     errors.push(e.message)

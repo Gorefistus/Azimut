@@ -59,15 +59,16 @@ func TestDesktop(t *testing.T) {
 				}
 			})
 			runtime.WindowExecJS(ctx, `
+    const ru=()=>document.documentElement.lang==='ru'
     let stage = 0;
     const poll = setInterval(()=>{
      const source=document.querySelector('.source')?.innerText || '';
      const pos=document.querySelector('.player') && document.querySelector('.fix')?.innerText.includes('208.0')
-     const scav=document.querySelector('.leftCorner .chosen')?.innerText.includes('Дикий')
-     if(stage===0 && scav && source.includes('В рейде')&&document.querySelector('.point.quest')&&document.querySelector('.raidBanner.start')){stage++;window.runtime.EventsEmit('test:ready')}
+     const scav=document.querySelector('.leftCorner .chosen')?.innerText.includes(ru()?'Дикий':'Scav')
+     if(stage===0 && scav && source.includes(ru()?'В рейде':'In raid')&&document.querySelector('.point.quest')&&document.querySelector('.raidBanner.start')){stage++;window.runtime.EventsEmit('test:ready')}
      if(stage===1 && pos && document.querySelector('.nearby')&&document.querySelector('.shotPing')){stage++;window.runtime.EventsEmit('test:end')}
-     if(stage===2 && !pos && source.includes('Между рейдами')&&document.querySelector('.report[open] .outcome.Survived')){stage++;document.querySelector('[title="Закрыть итоги"]').click()}
-     if(stage===3 && !document.querySelector('.report')){stage++;document.querySelector('[title="История рейдов"]').click()}
+     if(stage===2 && !pos && source.includes(ru()?'Между рейдами':'Between raids')&&document.querySelector('.report[open] .outcome.Survived')){stage++;document.querySelector('.report [title="Закрыть итоги"], .report [title="Close summary"]').click()}
+     if(stage===3 && !document.querySelector('.report')){stage++;document.querySelector('[title="История рейдов"], [title="Raid history"]').click()}
      if(stage===4 && document.querySelector('.historyRow .outcome.Survived')){stage++;document.querySelector('.past').click()}
      if(stage===5 && scav && pos && source.includes('Архив')){
        clearInterval(poll);window.runtime.EventsEmit('test:pass')

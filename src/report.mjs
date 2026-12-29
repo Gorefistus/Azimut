@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.mjs'
 export function routeLength(points) {
   let length = 0
   for (let i = 1; i < points.length; i++) {
@@ -16,7 +17,8 @@ export function raidStats(run) {
       seconds === null
         ? '—'
         : [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':'),
-    distance: points.length < 2 ? '—' : Math.round(routeLength(points)).toLocaleString('ru-RU') + ' м',
+    distance:
+      points.length < 2 ? '—' : Math.round(routeLength(points)).toLocaleString(locale) + t(' м', ' m'),
     count: points.length,
   }
 }

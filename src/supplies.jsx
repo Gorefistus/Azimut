@@ -1,3 +1,4 @@
+import { t } from './i18n.mjs'
 import React, { useMemo, useState } from 'react'
 import { Check, KeyRound, MapPin, Minus, Plus, Package, ShieldCheck, ListChecks } from 'lucide-react'
 import { locations, normal } from './geo.mjs'
@@ -7,10 +8,10 @@ export function JournalTabs({ tab, setTab }) {
   return (
     <div className="kitTabs">
       {[
-        ['journal', 'Журнал', ListChecks],
-        ['kappa', 'Каппа', ShieldCheck],
-        ['items', 'Предметы', Package],
-        ['keys', 'Ключи', KeyRound],
+        ['journal', t('Журнал', 'Journal'), ListChecks],
+        ['kappa', t('Каппа', 'Kappa'), ShieldCheck],
+        ['items', t('Предметы', 'Items'), Package],
+        ['keys', t('Ключи', 'Keys'), KeyRound],
       ].map(([id, label, Icon]) => (
         <button key={id} onClick={() => setTab(id)} aria-pressed={tab === id}>
           <Icon size={15} />
@@ -27,19 +28,25 @@ export function Kappa({ quests, collection, toggle }) {
   return (
     <div className="kappaSummary">
       <div>
-        <strong>Путь к Каппе</strong>
+        <strong>{t('Путь к Каппе', 'Road to Kappa')}</strong>
         <b>
           {done} / {required.length}
         </b>
       </div>
       <progress max={required.length} value={done} />
-      <small>По справочнику tarkov.dev · «Коллекционер» с ур. {details(collector.id).level}</small>
+      <small>
+        {t(
+          'По справочнику tarkov.dev · «Коллекционер» с ур.',
+          'tarkov.dev · Collector unlocks at level',
+        )}{' '}
+        {details(collector.id).level}
+      </small>
       <div className="kitOptions">
         <button aria-pressed={!collection} onClick={() => toggle(false)}>
-          Задания
+          {t('Задания', 'Quests')}
         </button>
         <button aria-pressed={collection} onClick={() => toggle(true)}>
-          Вещи коллекционера
+          {t('Вещи коллекционера', 'Collector items')}
         </button>
       </div>
     </div>
@@ -68,13 +75,15 @@ function Item({ row, marks, save }) {
       <div>
         <strong>{row.title}</strong>
         <small>
-          {row.fir && <em>Найдено в рейде</em>}
+          {row.fir && <em>{t('Найдено в рейде', 'Found in Raid')}</em>}
           {row.map && <em>{locations[row.map].title}</em>}
-          {row.code.includes('+') && !row.options && <em>Любой вариант</em>}
+          {row.code.includes('+') && !row.options && <em>{t('Любой вариант', 'Any variant')}</em>}
         </small>
         {row.options && (
           <details className="kitAlternatives">
-            <summary>Подходящие предметы · {row.options.length}</summary>
+            <summary>
+              {t('Подходящие предметы', 'Eligible items')} · {row.options.length}
+            </summary>
             {row.options.map((title, i) => (
               <small key={i}>{title}</small>
             ))}
@@ -89,7 +98,11 @@ function Item({ row, marks, save }) {
       </div>
       <div className="kitCount">
         {row.count > 1 && (
-          <button title="Убавить" disabled={!count} onClick={() => update(count - 1)}>
+          <button
+            title={t('Убавить', 'Decrease quantity')}
+            disabled={!count}
+            onClick={() => update(count - 1)}
+          >
             <Minus size={13} />
           </button>
         )}
@@ -97,7 +110,11 @@ function Item({ row, marks, save }) {
           {count} / {row.count}
         </b>
         {row.count > 1 && (
-          <button title="Добавить" disabled={full} onClick={() => update(count + 1)}>
+          <button
+            title={t('Добавить', 'Increase quantity')}
+            disabled={full}
+            onClick={() => update(count + 1)}
+          >
             <Plus size={13} />
           </button>
         )}
@@ -106,14 +123,16 @@ function Item({ row, marks, save }) {
   )
 }
 function KeyGroup({ row, marks, save, locate, locked }) {
-  const label = row.locks.map((k) => k.title).join(' или ')
+  const label = row.locks.map((k) => k.title).join(t(' или ', ' or '))
   const packed = !!marks[row.id]
   return (
     <div className={'kitRow ' + (packed ? 'packed' : '')}>
       <Tick label={label} checked={packed} click={() => save({ [row.id]: packed ? 0 : 1 })} />
       <div className="keyBody">
-        {row.locks.length > 1 && <small>Подойдёт один из ключей</small>}
-        {row.optional && <small>По желанию</small>}
+        {row.locks.length > 1 && (
+          <small>{t('Подойдёт один из ключей', 'Any one of these keys works')}</small>
+        )}
+        {row.optional && <small>{t('По желанию', 'Optional')}</small>}
         {row.locks.map((k) => (
           <div key={k.id}>
             <strong>{k.title}</strong>
@@ -123,14 +142,19 @@ function KeyGroup({ row, marks, save, locate, locked }) {
                   key={i}
                   disabled={locked}
                   title={
-                    locked ? 'Во время рейда доступна только текущая карта' : 'Показать замок на карте'
+                    locked
+                      ? t(
+                          'Во время рейда доступна только текущая карта',
+                          'Only the current map is available during a raid',
+                        )
+                      : t('Показать замок на карте', 'Show lock on map')
                   }
                   onClick={() =>
                     locate(row.map, {
                       ...p,
                       type: 'key',
                       title: k.title,
-                      hint: 'Место применения · ' + row.titles.join(', '),
+                      hint: t('Место применения · ', 'Used for · ') + row.titles.join(', '),
                     })
                   }
                 >
@@ -142,8 +166,8 @@ function KeyGroup({ row, marks, save, locate, locked }) {
             </div>
           </div>
         ))}
-        {row.titles.map((t) => (
-          <small key={t}>{t}</small>
+        {row.titles.map((title) => (
+          <small key={title}>{title}</small>
         ))}
       </div>
     </div>
@@ -174,9 +198,9 @@ export function SupplyView({ quests, tab, marks, save, location, locate, raid, h
     <>
       {!collection && (
         <label className="kitMap">
-          {isKey ? 'Локация' : 'Взять в рейд'}
+          {isKey ? t('Локация', 'Location') : t('Взять в рейд', 'Bring into raid')}
           <select value={map} onChange={(e) => change(e.target.value)}>
-            <option value="all">Все локации</option>
+            <option value="all">{t('Все локации', 'All locations')}</option>
             {Object.values(locations).map((l) => (
               <option key={l.id} value={l.id}>
                 {l.title} · {rows.filter((k) => k.map === l.id).length}
@@ -186,28 +210,37 @@ export function SupplyView({ quests, tab, marks, save, location, locate, raid, h
         </label>
       )}
       <input
-        placeholder={isKey ? 'Ключ или задание' : 'Предмет или задание'}
+        placeholder={
+          isKey ? t('Ключ или задание', 'Key or quest') : t('Предмет или задание', 'Item or quest')
+        }
         value={query}
         onChange={(e) => search(e.target.value)}
       />
       <div className="kitInfo">
         <span>
-          {isKey ? 'Взято' : 'Собрано'} · {done} / {list.length}
+          {isKey ? t('Взято', 'Packed') : t('Собрано', 'Collected')} · {done} / {list.length}
         </span>
         <button aria-pressed={missing} onClick={() => setMissing(!missing)}>
-          {missing && <Check size={13} />}Осталось
+          {missing && <Check size={13} />}
+          {t('Осталось', 'Remaining')}
         </button>
       </div>
       <div className="questRows kitRows">
         {!shown.length && (
           <p>
             {query
-              ? 'Ничего не найдено'
+              ? t('Ничего не найдено', 'No matches')
               : list.length
-                ? 'Все позиции отмечены'
+                ? t('Все позиции отмечены', 'All items checked off')
                 : isKey
-                  ? 'Для активных заданий здесь нет известных ключей.'
-                  : 'Для этих заданий ничего брать в рейд не нужно.'}
+                  ? t(
+                      'Для активных заданий здесь нет известных ключей.',
+                      'No known keys here for your active quests.',
+                    )
+                  : t(
+                      'Для этих заданий ничего брать в рейд не нужно.',
+                      'You don’t need to bring anything for these quests.',
+                    )}
           </p>
         )}
         {shown.map((row) =>
@@ -224,11 +257,17 @@ export function SupplyView({ quests, tab, marks, save, location, locate, raid, h
       </div>
       <p>
         {collection
-          ? 'Список «Коллекционера» доступен заранее.'
+          ? t(
+              'Список «Коллекционера» доступен заранее.',
+              'You can track Collector items before the quest unlocks.',
+            )
           : isKey
-            ? 'Кнопка с локацией покажет замок.'
-            : 'Только для закладки, маркировки и использования в рейде.'}{' '}
-        Отметки ставятся вручную.
+            ? t('Кнопка с локацией покажет замок.', 'Click a location to see the lock.')
+            : t(
+                'Только для закладки, маркировки и использования в рейде.',
+                'Only items to stash, mark targets or use in a raid.',
+              )}{' '}
+        {t('Отметки ставятся вручную.', 'Check items off manually.')}
       </p>
     </>
   )

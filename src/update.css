@@ -1,0 +1,57 @@
+.updatePrompt.surface {
+  position: fixed;
+  bottom: 68px;
+  right: 20px;
+  z-index: 1800;
+  width: 322px;
+  padding: 15px 18px;
+  border: 1px solid #ffc26782;
+  box-shadow: 0 12px 35px #0007;
+}
+.updatePrompt > div,
+.updateSettings > div,
+.updateSettings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.updateSettings label {
+  justify-content: flex-start;
+  margin-top: 7px;
+  color: var(--soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.updateSettings label input {
+  accent-color: var(--amber);
+  margin: 0;
+}
+.updatePrompt > div > button,
+.updateSettings > div > button {
+  background: transparent;
+  color: var(--amber);
+  font-size: 12px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.updateSettings p,
+.updatePrompt p {
+  margin: 6px 0 8px;
+}
+.updatePrompt .action,
+.updateSettings .action {
+  justify-content: center;
+  font-size: 12px;
+}
+.settings .kitMap.language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.settings .kitMap.language select {
+  max-width: 215px;
+}

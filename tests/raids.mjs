@@ -20,7 +20,7 @@ const server = await preview({ preview: { host: '127.0.0.1', port: 4593 } })
 let browser
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true })
-  const p = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+  const p = await browser.newPage({ locale: 'ru-RU', viewport: { width: 1366, height: 768 } })
   p.setDefaultTimeout(5000)
   let errors = []
   p.on('pageerror', (e) => {
@@ -142,7 +142,7 @@ try {
       )
     screenshots.push(await p.screenshot({ path: '.work/maps-preview/' + l.id + '.png' }))
   }
-  const sheet = await browser.newPage({ viewport: { width: 1200, height: 850 } })
+  const sheet = await browser.newPage({ locale: 'ru-RU', viewport: { width: 1200, height: 850 } })
   await sheet.setContent(
     '<body style="margin:0;display:grid;grid-template-columns:repeat(4,300px);background:#222">' +
       screenshots

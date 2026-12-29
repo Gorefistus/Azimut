@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.mjs'
 import { locations } from './geo.mjs'
 import { routeLength } from './report.mjs'
 import { supplies, details } from './supplies.mjs'
@@ -30,11 +31,15 @@ export function recommendations(quests) {
     (a, b) =>
       b.titles.length - a.titles.length ||
       Number(!!(b.items.length || b.keys.length)) - Number(!!(a.items.length || a.keys.length)) ||
-      locations[a.map].title.localeCompare(locations[b.map].title, 'ru'),
+      locations[a.map].title.localeCompare(locations[b.map].title, locale),
   )
 }
 
-export const periods = { today: 'Сегодня', week: '7 дней', all: 'Всё время' }
+export const periods = {
+  today: t('Сегодня', 'Today'),
+  week: t('7 дней', '7 days'),
+  all: t('Всё время', 'All time'),
+}
 export function dashboard(history, logs, manual, mode, period, midnight) {
   const first = new Date(midnight)
   if (period === 'week') first.setDate(first.getDate() - 6)

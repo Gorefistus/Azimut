@@ -1,5 +1,16 @@
-import locations from './locations.json' with { type: 'json' }
-export { locations }
+import base from './locations.json' with { type: 'json' }
+import names from './map-en.json' with { type: 'json' }
+import { localizePoints } from './map-locale.mjs'
+import { lang } from './i18n.mjs'
+export const locations =
+  lang === 'ru'
+    ? base
+    : Object.fromEntries(
+        Object.entries(base).map(([id, map]) => [
+          id,
+          { ...map, title: names.maps[id], labels: localizePoints(map.labels, id) },
+        ]),
+      )
 export function level({ x, y, z }, location = locations.customs) {
   const layers = location.layers
   for (let i = layers.length - 1; i >= 0; i--) {

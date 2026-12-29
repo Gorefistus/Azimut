@@ -1,21 +1,23 @@
-import kit from './quest-kit.json' with { type: 'json' }
+import { kit } from './quest-locale.mjs'
+import { locale, t } from './i18n.mjs'
 export const details = (id) => kit[id]
 export const actions = {
-  give: 'Передать',
-  plant: 'Заложить',
-  mark: 'Пометить',
-  use: 'Использовать',
+  give: t('Передать', 'Hand over'),
+  plant: t('Заложить', 'Stash'),
+  mark: t('Пометить', 'Mark'),
+  use: t('Использовать', 'Use'),
 }
 export function supplies(quests, collector = false) {
   const groups = new Map(),
     keys = new Map()
   for (const q of quests) {
-    const t = kit[q.id]
-    if (!t || (collector ? !t.collector : t.collector || q.status !== 'active')) continue
+    const entry = kit[q.id]
+    if (!entry || (collector ? !entry.collector : entry.collector || q.status !== 'active'))
+      continue
     // Keep repeated placements on the same map together. A marker packed
     // for one destination must not check off a different raid.
     const local = new Map()
-    for (const n of t.needs) {
+    for (const n of entry.needs) {
       if (!collector && !['plant', 'mark', 'use'].includes(n.kind)) continue
       const code = n.code + (n.fir ? ':fir' : '')
       const id = (n.map || 'collector') + ':' + code
@@ -28,19 +30,19 @@ export function supplies(quests, collector = false) {
       if (!groups.has(n.id)) groups.set(n.id, { ...n, parts: [], count: 0 })
       const g = groups.get(n.id)
       const count = n.count
-      const multiMap = t.needs.some((other) => other.code === n.code && other.map !== n.map)
+      const multiMap = entry.needs.some((other) => other.code === n.code && other.map !== n.map)
       g.parts.push({
         id: q.id + ':' + (multiMap ? n.id : n.code),
         quest: q.title,
         count,
         action: [...n.kinds]
           .map((k) => actions[k])
-          .join(' и ')
+          .join(t(' и ', ' and '))
           .toLowerCase(),
       })
       g.count += count
     }
-    for (const group of t.keys) {
+    for (const group of entry.keys) {
       const id =
         'key:' +
         group.map +
@@ -55,7 +57,7 @@ export function supplies(quests, collector = false) {
       if (!group.optional) row.optional = false
     }
   }
-  const items = [...groups.values()].sort((a, b) => a.title.localeCompare(b.title, 'ru'))
+  const items = [...groups.values()].sort((a, b) => a.title.localeCompare(b.title, locale))
   return { items, keys: [...keys.values()] }
 }
 export const collected = (row, marks) =>

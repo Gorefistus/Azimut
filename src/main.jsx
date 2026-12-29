@@ -1,3 +1,14 @@
+import {
+  t,
+  locale,
+  preference,
+  preferenceKey,
+  languageName,
+  resolveLanguage,
+  systemLanguage,
+  localizeError,
+} from './i18n.mjs'
+import { useUpdates, UpdateSettings, UpdatePrompt } from './update.jsx'
 import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -44,15 +55,15 @@ import './journal.css'
 
 const native = window.go?.main?.App
 const runtime = window.runtime
-const roles = { pmc: 'ЧВК', scav: 'Дикий' }
+const roles = { pmc: t('ЧВК', 'PMC'), scav: t('Дикий', 'Scav') }
 const outcomes = {
-  Survived: 'Выжил',
-  Killed: 'Погиб',
-  Runner: 'Пробежка',
-  MissingInAction: 'Пропал без вести',
-  Left: 'Покинул рейд',
-  Transit: 'Переход',
-  Disconnected: 'Обрыв связи',
+  Survived: t('Выжил', 'Survived'),
+  Killed: t('Погиб', 'Killed'),
+  Runner: t('Пробежка', 'Run-through'),
+  MissingInAction: t('Пропал без вести', 'Missing in action'),
+  Left: t('Покинул рейд', 'Left raid'),
+  Transit: t('Переход', 'Transit'),
+  Disconnected: t('Обрыв связи', 'Disconnected'),
 }
 function Outcome({ run, manual, change }) {
   const logged = outcomes[run.Outcome]
@@ -60,18 +71,26 @@ function Outcome({ run, manual, change }) {
   return (
     <label className={'outcome ' + value}>
       <select
-        aria-label={'Исход рейда · ' + timeLabel(run.Start)}
+        aria-label={t('Исход рейда · ', 'Raid outcome · ') + timeLabel(run.Start)}
         value={manual || ''}
         onChange={(e) => change(run.Start, e.target.value)}
       >
-        <option value="">{logged ? logged + ' · из лога' : 'Не указан'}</option>
+        <option value="">
+          {logged ? logged + t(' · из лога', ' · from log') : t('Не указан', 'Unknown')}
+        </option>
         {Object.entries(outcomes).map(([key, title]) => (
           <option key={key} value={key}>
             {title}
           </option>
         ))}
       </select>
-      <small>{manual ? 'Вручную' : logged ? 'Подтверждено игрой' : 'Нет записи в логе'}</small>
+      <small>
+        {manual
+          ? t('Вручную', 'Set manually')
+          : logged
+            ? t('Подтверждено игрой', 'Confirmed by game')
+            : t('Нет записи в логе', 'No log entry')}
+      </small>
     </label>
   )
 }
@@ -93,18 +112,20 @@ function RaidReport({ run, manual, change, close, review, home }) {
   )
   const place = (point) => {
     const near = nearest(landmarks, { x: point.X, z: point.Z })[0]
-    return near ? near.title + ' · ' + Math.round(near.distance) + ' м' : 'Нет ориентира'
+    return near
+      ? near.title + ' · ' + Math.round(near.distance) + t(' м', ' m')
+      : t('Нет ориентира', 'No landmark')
   }
   const canReview = !!location && pts.length > 0
   return (
-    <dialog className="report" ref={ref} aria-label="Итоги рейда" onCancel={close}>
+    <dialog className="report" ref={ref} aria-label={t('Итоги рейда', 'Raid summary')} onCancel={close}>
       <div className="reportTop">
         <div>
           <div className="reportLabel">
             <ChartNoAxesColumn size={17} />
-            Итоги рейда
+            {t('Итоги рейда', 'Raid summary')}
           </div>
-          <h2>{location?.title || 'Неизвестная локация'}</h2>
+          <h2>{location?.title || t('Неизвестная локация', 'Unknown location')}</h2>
           <div className="reportMeta">
             {[
               roles[run.Side],
@@ -117,14 +138,20 @@ function RaidReport({ run, manual, change, close, review, home }) {
           </div>
         </div>
         <Outcome run={run} manual={manual} change={change} />
-        <button title="Закрыть итоги" onClick={close}>
+        <button title={t('Закрыть итоги', 'Close summary')} onClick={close}>
           <X size={20} />
         </button>
       </div>
       <div className="reportBody">
         <div className="reportMap">
           {location && <RoutePreview location={location} points={pts} />}
-          {!canReview && <span>{location ? 'Снимков за этот рейд нет' : 'Карта недоступна'}</span>}
+          {!canReview && (
+            <span>
+              {location
+                ? t('Снимков за этот рейд нет', 'No screenshots for this raid')
+                : t('Карта недоступна', 'Map unavailable')}
+            </span>
+          )}
           {location && (
             <small>{location.file ? '© Shebuka · ' : '© '}tarkov.dev · CC BY-NC-SA 4.0</small>
           )}
@@ -132,40 +159,57 @@ function RaidReport({ run, manual, change, close, review, home }) {
         <div className="reportData">
           <div>
             <Timer />
-            Время в рейде<strong>{stats.duration}</strong>
+            {t('Время в рейде', 'Raid duration')}
+            <strong>{stats.duration}</strong>
           </div>
-          <div title="Сумма расстояний по прямой между соседними точками на карте">
+          <div
+            title={t(
+              'Сумма расстояний по прямой между соседними точками на карте',
+              'Sum of straight-line distances between consecutive points',
+            )}
+          >
             <Route />
-            Путь по снимкам<strong>{stats.distance}</strong>
+            {t('Путь по снимкам', 'Route distance')}
+            <strong>{stats.distance}</strong>
           </div>
           <div>
             <Camera />
-            Снимки<strong>{stats.count}</strong>
+            {t('Снимки', 'Screenshots')}
+            <strong>{stats.count}</strong>
           </div>
           {canReview ? (
             <div className="reportPlaces">
               {pts.length > 1 && (
                 <div>
-                  <small>Первый снимок</small>
+                  <small>{t('Первый снимок', 'First screenshot')}</small>
                   {place(pts[0])}
                 </div>
               )}
               <div>
-                <small>{pts.length > 1 ? 'Последний снимок' : 'Ближайший ориентир'}</small>
+                <small>
+                  {pts.length > 1
+                    ? t('Последний снимок', 'Last screenshot')
+                    : t('Ближайший ориентир', 'Nearest landmark')}
+                </small>
                 {place(pts.at(-1))}
               </div>
             </div>
           ) : (
-            <p>Для записи маршрута сделай снимок в игре клавишей Insert.</p>
+            <p>
+              {t(
+                'Для записи маршрута сделай снимок в игре клавишей Insert.',
+                'Press Insert in the game to record a point on your route.',
+              )}
+            </p>
           )}
         </div>
       </div>
       <div className="reportActions">
-        <button onClick={close}>{home ? 'В штаб' : 'К карте'}</button>
+        <button onClick={close}>{home ? t('В штаб', 'Back to HQ') : t('К карте', 'Back to map')}</button>
         {canReview && (
           <button className="reportReview" onClick={() => review(run)}>
             <Route size={17} />
-            Разобрать маршрут
+            {t('Разобрать маршрут', 'Review route')}
             <ChevronRight size={16} />
           </button>
         )}
@@ -209,17 +253,16 @@ function useStored(key, fallback) {
 function Logo() {
   return <img src="/azimut.svg" width="38" height="38" alt="" />
 }
-const timeLabel = (at) =>
-  new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+const timeLabel = (at) => new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
 const dayLabel = (at) =>
-  new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
+  new Date(at).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
 const logLabels = {
-  ready: 'Логи подключены',
-  missing: 'Папка логов не найдена',
-  error: 'Ошибка чтения логов',
-  waiting: 'Ожидание запуска EFT',
-  starting: 'Поиск логов',
-  browser: 'Доступно в Azimut.exe',
+  ready: t('Логи подключены', 'Logs connected'),
+  missing: t('Папка логов не найдена', 'Logs folder not found'),
+  error: t('Ошибка чтения логов', 'Unable to read logs'),
+  waiting: t('Ожидание запуска EFT', 'Waiting for EFT'),
+  starting: t('Поиск логов', 'Looking for logs'),
+  browser: t('Доступно в Azimut.exe', 'Available in Azimut.exe'),
 }
 function App() {
   const api = useRef(null)
@@ -262,6 +305,7 @@ function App() {
   const [deadline, setDeadline] = useState(0)
   const [changingInsert, setChangingInsert] = useState(false)
   const [raid, setRaid] = useState(null)
+  const update = useUpdates(native)
   const [archive, setArchive] = useState(null)
   const detectedSide = (raid || archive)?.Side
   const autoSide = filters.autoSide && roles[detectedSide] ? detectedSide : null
@@ -372,8 +416,8 @@ function App() {
   const age = position ? Math.max(0, Math.floor((now - position.at) / 1000)) : 0
   const stale = !!position && (age >= 30 || position.imported)
   const toggle = (p) => setPanel((prev) => (prev === p ? '' : p))
-  const message = (t) => {
-    notify(t)
+  const message = (text) => {
+    notify(localizeError(text))
     clearTimeout(msgTimer.current)
     msgTimer.current = setTimeout(() => notify(''), 5500)
   }
@@ -384,7 +428,12 @@ function App() {
       setAutoInsert(enabled)
       if (!enabled) setDeadline(0)
     } catch {
-      message('Не удалось изменить настройку автонажатия Insert')
+      message(
+        t(
+          'Не удалось изменить настройку автонажатия Insert',
+          'Could not change automatic Insert settings',
+        ),
+      )
     } finally {
       setChangingInsert(false)
     }
@@ -448,7 +497,12 @@ function App() {
   const receive = (p) => {
     const fix = { ...toFix(p, Date.now()), live: true }
     if (!fits(fix, locations[mapRef.current]))
-      return message('Координаты вне выбранной карты. Проверь локацию.')
+      return message(
+        t(
+          'Координаты вне выбранной карты. Проверь локацию.',
+          'Coordinates are outside this map. Check the selected location.',
+        ),
+      )
     setHome(false)
     setArchive(null)
     setRoute((r) => [...(r.at(-1)?.imported ? [] : r.slice(-499)), fix])
@@ -458,7 +512,10 @@ function App() {
     const files = Array.from(e.target.files || []).sort((a, b) => a.lastModified - b.lastModified)
     e.target.value = ''
     if (!files.length || !native) return
-    if (files.length > 500) return message('Выбери до 500 снимков одного рейда.')
+    if (files.length > 500)
+      return message(
+        t('Выбери до 500 снимков одного рейда.', 'Choose up to 500 screenshots from one raid.'),
+      )
     try {
       const fixes = await Promise.all(
         files.map(async (f) => ({
@@ -467,7 +524,12 @@ function App() {
         })),
       )
       if (!fixes.every((p) => fits(p, location)))
-        return message('Часть координат вне выбранной карты. Выбери снимки одного рейда.')
+        return message(
+          t(
+            'Часть координат вне выбранной карты. Выбери снимки одного рейда.',
+            'Some points are outside this map. Choose screenshots from a single raid.',
+          ),
+        )
       setHome(false)
       setArchive(null)
       setFollow(false)
@@ -551,7 +613,9 @@ function App() {
           setRaid(run)
           if (!locations[run.Map]) {
             reset()
-            message('Локация не распознана. Отметки приостановлены.')
+            message(
+              t('Локация не распознана. Отметки приостановлены.', 'Unknown location. Tracking paused.'),
+            )
             return
           }
           openRoute(run.Map, run)
@@ -628,23 +692,23 @@ function App() {
   }
   const ready = status.State === 'ready'
   const statusText = {
-    starting: 'Подключение',
-    ready: 'Папка подключена',
-    missing: 'Папка не найдена',
-    error: 'Папка недоступна',
-    browser: 'Просмотр в браузере',
+    starting: t('Подключение', 'Connecting'),
+    ready: t('Папка подключена', 'Folder connected'),
+    missing: t('Папка не найдена', 'Folder not found'),
+    error: t('Папка недоступна', 'Folder unavailable'),
+    browser: t('Просмотр в браузере', 'Browser preview'),
   }[status.State]
   return (
     <main className={home ? 'inHQ' : archive ? 'reviewing' : ''}>
       <header>
         <div className="brand">
           <Logo />
-          АЗИМУТ
+          {t('АЗИМУТ', 'AZIMUT')}
         </div>
         {!raid && (
           <button
             className={'hqNav ' + (home ? 'active' : '')}
-            title="Штаб"
+            title={t('Штаб', 'HQ')}
             aria-pressed={home}
             onClick={() => {
               reset()
@@ -653,30 +717,36 @@ function App() {
             }}
           >
             <LayoutDashboard size={17} />
-            <span>Штаб</span>
+            <span>{t('Штаб', 'HQ')}</span>
           </button>
         )}
         {home ? (
           <button
             className="hqNav"
-            title="Открыть карту"
+            title={t('Открыть карту', 'Open map')}
             onClick={() => {
               close()
               setHome(false)
             }}
           >
             <MapPinned size={18} />
-            Карта
+            {t('Карта', 'Map')}
           </button>
         ) : (
           <button
             className="mapName"
             disabled={!!raid}
-            title={raid ? 'Карта текущего рейда' : 'Выбрать локацию'}
+            title={
+              raid
+                ? t('Карта текущего рейда', 'Current raid map')
+                : t('Выбрать локацию', 'Choose location')
+            }
             onClick={() => toggle('maps')}
           >
             <MapPinned size={18} />
-            <span>{raid?.Map === 'unknown' ? 'Неизвестная карта' : location.title}</span>
+            <span>
+              {raid?.Map === 'unknown' ? t('Неизвестная карта', 'Unknown map') : location.title}
+            </span>
             {raid ? <i className="dot ready" /> : <ChevronDown size={14} />}
           </button>
         )}
@@ -685,7 +755,7 @@ function App() {
           <input
             ref={input}
             value={query}
-            placeholder="Найти на карте"
+            placeholder={t('Найти на карте', 'Search this map')}
             onChange={(e) => {
               setQuery(e.target.value)
               setPanel('search')
@@ -698,7 +768,7 @@ function App() {
             }}
           />
           {query ? (
-            <button title="Очистить поиск" onClick={() => setQuery('')}>
+            <button title={t('Очистить поиск', 'Clear search')} onClick={() => setQuery('')}>
               <X size={15} />
             </button>
           ) : (
@@ -706,14 +776,20 @@ function App() {
           )}
           {panel === 'search' && (
             <div className="results surface">
-              {results.length === 0 && <p>Ничего не найдено</p>}
+              {results.length === 0 && <p>{t('Ничего не найдено', 'No results')}</p>}
               {results.map((p, i) => {
                 const [label, Icon, color] = types[p.type]
                 return (
                   <button key={i} onClick={() => choose(p)}>
                     <Icon size={16} color={color} />
                     <span>{p.title}</span>
-                    <small>{p.side === 'scav' ? 'Дикий' : p.side === 'pmc' ? 'ЧВК' : label}</small>
+                    <small>
+                      {p.side === 'scav'
+                        ? t('Дикий', 'Scav')
+                        : p.side === 'pmc'
+                          ? t('ЧВК', 'PMC')
+                          : label}
+                    </small>
                   </button>
                 )
               })}
@@ -722,7 +798,7 @@ function App() {
         </div>
         <div className="headerTools">
           <button
-            title="Задания"
+            title={t('Задания', 'Quests')}
             className={'historyBtn ' + (panel === 'quests' || panel === 'plan' ? 'gold' : '')}
             onClick={() => {
               select(null)
@@ -731,24 +807,24 @@ function App() {
             }}
           >
             <Flag size={17} />
-            <span>Задания</span>
+            <span>{t('Задания', 'Quests')}</span>
           </button>
           <button
-            title="История рейдов"
+            title={t('История рейдов', 'Raid history')}
             className={'historyBtn ' + (panel === 'history' || archive ? 'gold' : '')}
             onClick={() => toggle('history')}
           >
             <History size={17} />
-            <span>История</span>
+            <span>{t('История', 'History')}</span>
           </button>
           <button
-            title="Настройки и снимки"
+            title={t('Настройки и снимки', 'Settings and screenshots')}
             className={panel === 'settings' ? 'gold' : ''}
             onClick={() => toggle('settings')}
           >
             <Settings2 />
           </button>
-          <button title="Полный экран (F11)" onClick={fullscreen}>
+          <button title={t('Полный экран (F11)', 'Full screen (F11)')} onClick={fullscreen}>
             {full ? <Minimize /> : <Maximize />}
           </button>
         </div>
@@ -817,7 +893,7 @@ function App() {
             onClick={() => toggle('layers')}
           >
             <Layers size={17} />
-            Слои
+            {t('Слои', 'Layers')}
             <ChevronDown size={14} />
           </button>
           {points.some((p) => p.type === 'exit') && (
@@ -829,8 +905,9 @@ function App() {
                   aria-pressed={side === s}
                   title={
                     detectedSide === s
-                      ? 'Роль в этом рейде по логам'
-                      : 'Показать выходы для ' + (s === 'pmc' ? 'ЧВК' : 'Дикого')
+                      ? t('Роль в этом рейде по логам', 'Role detected from the raid log')
+                      : t('Показать выходы для ', 'Show extracts for ') +
+                        (s === 'pmc' ? t('ЧВК', 'PMC') : t('Дикого', 'Scav'))
                   }
                   className={side === s ? 'chosen' : ''}
                 >
@@ -843,8 +920,8 @@ function App() {
           <Profile value={modeChoice} detected={detected} locked={raid?.Mode} onChange={switchMode} />
         </div>
         {floors.length > 1 && (
-          <div className="rightCorner surface switch" aria-label="Этаж">
-            <small>{mapId === 'icebreaker' ? 'ПАЛУБА' : 'ЭТАЖ'}</small>
+          <div className="rightCorner surface switch" aria-label={t('Этаж', 'Floor')}>
+            <small>{mapId === 'icebreaker' ? t('ПАЛУБА', 'DECK') : t('ЭТАЖ', 'FLOOR')}</small>
             {['auto', ...floors].map((n) => (
               <button
                 key={n}
@@ -853,7 +930,7 @@ function App() {
                 }
                 onClick={() => setFloor(n)}
               >
-                {n === 'auto' ? 'Авто' : floorName(n, location)}
+                {n === 'auto' ? t('Авто', 'Auto') : floorName(n, location)}
               </button>
             ))}
           </div>
@@ -884,7 +961,7 @@ function App() {
         {panel === 'maps' && (
           <aside className="surface mapList">
             <div className="panelTitle">
-              Локации
+              {t('Локации', 'Locations')}
               <button onClick={close}>
                 <X size={16} />
               </button>
@@ -904,13 +981,27 @@ function App() {
         {panel === 'history' && (
           <aside className="surface settings archive">
             <div className="panelTitle">
-              История рейдов · {modes[mode]}
+              {t('История рейдов ·', 'Raid history ·')} {modes[mode]}
               <button onClick={close}>
                 <X size={17} />
               </button>
             </div>
-            {raid && <p>Открыть архив можно после окончания текущего рейда.</p>}
-            {past.length === 0 && <p>Здесь появятся маршруты завершённых рейдов с игровыми снимками.</p>}
+            {raid && (
+              <p>
+                {t(
+                  'Открыть архив можно после окончания текущего рейда.',
+                  'You can review past raids after this raid ends.',
+                )}
+              </p>
+            )}
+            {past.length === 0 && (
+              <p>
+                {t(
+                  'Здесь появятся маршруты завершённых рейдов с игровыми снимками.',
+                  'Completed raids with in-game screenshots will appear here.',
+                )}
+              </p>
+            )}
             {past.map((run) => (
               <div key={run.Start} className="historyRow">
                 <button
@@ -921,20 +1012,20 @@ function App() {
                   <Route size={19} />
                   <span>
                     <strong>
-                      {locations[run.Map]?.title || 'Неизвестная карта'}
+                      {locations[run.Map]?.title || t('Неизвестная карта', 'Unknown map')}
                       {roles[run.Side] ? ' · ' + roles[run.Side] : ''}
                     </strong>
                     <small>
                       {dayLabel(run.Start)} · {timeLabel(run.Start)}
                       {run.End ? ' – ' + timeLabel(run.End) : ''}
-                      {' · ' + (modes[run.Mode] || 'без режима')}
+                      {' · ' + (modes[run.Mode] || t('без режима', 'unknown mode'))}
                     </small>
                   </span>
-                  <b title="Число снимков">{run.Points.length}</b>
+                  <b title={t('Число снимков', 'Screenshot count')}>{run.Points.length}</b>
                 </button>
                 <Outcome run={run} manual={resultsByRaid[run.Start]} change={markResult} />
                 <button
-                  title="Итоги рейда"
+                  title={t('Итоги рейда', 'Raid summary')}
                   disabled={!!raid}
                   onClick={() => {
                     close()
@@ -946,15 +1037,17 @@ function App() {
               </div>
             ))}
             <p>
-              Число рядом с рейдом показывает количество снимков. Если в логе нет исхода, выбери его
-              справа. Первый пункт списка сбрасывает ручную отметку.
+              {t(
+                'Число рядом с рейдом показывает количество снимков. Если в логе нет исхода, выбери его справа. Первый пункт списка сбрасывает ручную отметку.',
+                'The number next to a raid is its screenshot count. If the log has no outcome, choose one on the right. Select the first option to clear your choice.',
+              )}
             </p>
           </aside>
         )}
         {panel === 'layers' && (
           <aside className="surface layerBox">
             <div className="panelTitle">
-              Слои карты
+              {t('Слои карты', 'Map layers')}
               <button onClick={close}>
                 <X size={16} />
               </button>
@@ -968,10 +1061,10 @@ function App() {
               }}
             >
               <Flame size={17} color="#ff935c" />
-              Тепловая карта
+              {t('Тепловая карта', 'Heatmap')}
               <i className={heat ? 'checked' : ''}>{heat && <Check size={14} strokeWidth={3} />}</i>
             </button>
-            {Object.entries({ ...types, path: ['Маршрут', Route, '#ffb854'] })
+            {Object.entries({ ...types, path: [t('Маршрут', 'Route'), Route, '#ffb854'] })
               .filter(([k]) => k === 'path' || points.some((p) => p.type === k))
               .map(([k, [label, Icon, color]]) => (
                 <button className="row" key={k} onClick={() => toggleLayer(k)}>
@@ -984,19 +1077,53 @@ function App() {
               ))}
             <p>
               {mapId === 'customs'
-                ? 'Ключи и контейнеры показаны для выбранного этажа. Доступность выходов проверяй в игре.'
-                : 'Справочные слои зависят от локации. Доступность выходов проверяй в игре.'}
+                ? t(
+                    'Ключи и контейнеры показаны для выбранного этажа. Доступность выходов проверяй в игре.',
+                    'Keys and containers are shown for the selected floor. Check extract availability in the game.',
+                  )
+                : t(
+                    'Справочные слои зависят от локации. Доступность выходов проверяй в игре.',
+                    'Available layers vary by location. Check extract availability in the game.',
+                  )}
             </p>
           </aside>
         )}
         {panel === 'settings' && (
           <aside className="surface settings">
             <div className="panelTitle">
-              Настройки
+              {t('Настройки', 'Settings')}
               <button onClick={close}>
                 <X size={17} />
               </button>
             </div>
+            <UpdateSettings update={update} raid={!!raid} />
+            <label className="kitMap language">
+              {t('Язык', 'Language')}
+              <select
+                value={preference}
+                disabled={!!raid}
+                onChange={(e) => {
+                  try {
+                    localStorage.setItem(preferenceKey, e.target.value)
+                    window.location.reload()
+                  } catch {
+                    message(t('Не удалось сохранить язык', 'Could not save language'))
+                  }
+                }}
+              >
+                <option value="system">
+                  {t('Системный', 'System')} · {languageName[resolveLanguage(systemLanguage)]}
+                </option>
+                <option value="en">English</option>
+                <option value="ru">Русский</option>
+              </select>
+            </label>
+            {raid && (
+              <p>
+                {t('Сменить язык можно между рейдами.', 'You can change the language between raids.')}
+              </p>
+            )}
+            <hr />
             <button
               type="button"
               className="row"
@@ -1005,18 +1132,22 @@ function App() {
               disabled={autoInsert === null || changingInsert}
               onClick={() => changeInsert(!autoInsert)}
             >
-              Автообновление по Insert
+              {t('Автообновление по Insert', 'Automatic Insert')}
               <i className={autoInsert ? 'checked' : ''}>
                 {autoInsert && <Check size={14} strokeWidth={3} />}
               </i>
             </button>
             <p>
-              Только в рейде с активным окном EFT. Первое нажатие через 5–13 с, затем каждые 15–35 с.
-              Назначь Insert на снимок экрана в игре.
+              {t(
+                'Только в рейде с активным окном EFT. Первое нажатие через 5–13 с, затем каждые 15–35 с. Назначь Insert на снимок экрана в игре.',
+                'Only during a raid while EFT is in focus. First press after 5–13 seconds, then every 15–35 seconds. Bind Insert to the in-game screenshot action.',
+              )}
             </p>
             <p className="insertWarning">
-              Steam запрещает игровые макросы (п. 4.C). Автонажатия могут привести к ограничению
-              аккаунта. Для Steam используй ручной Insert.
+              {t(
+                'Steam запрещает игровые макросы (п. 4.C). Автонажатия могут привести к ограничению аккаунта. Для Steam используй ручной Insert.',
+                'Steam prohibits gameplay macros (section 4.C). Automatic key presses may result in account restrictions. On Steam, press Insert manually.',
+              )}
             </p>
             <hr />
             <button
@@ -1031,34 +1162,38 @@ function App() {
                   await native.SetCleanup(!cleanup)
                   setCleanup(!cleanup)
                 } catch {
-                  message('Не удалось сохранить настройку снимков')
+                  message(
+                    t('Не удалось сохранить настройку снимков', 'Could not save screenshot settings'),
+                  )
                 } finally {
                   setSaving(false)
                 }
               }}
             >
-              Снимки в корзину после записи
+              {t('Снимки в корзину после записи', 'Recycle screenshots after saving')}
               <i className={cleanup ? 'checked' : ''}>
                 {cleanup && <Check size={14} strokeWidth={3} />}
               </i>
             </button>
             <p>
-              Только новые PNG из текущего рейда, когда точка уже сохранена в истории. Старые снимки и
-              ручной импорт останутся на диске.
+              {t(
+                'Только новые PNG из текущего рейда, когда точка уже сохранена в истории. Старые снимки и ручной импорт останутся на диске.',
+                'Only new PNGs from this raid are recycled, once the point is saved to history. Older screenshots and manual imports stay on disk.',
+              )}
             </p>
             <hr />
-            <b>На карте</b>
+            <b>{t('На карте', 'Map display')}</b>
             <DisplayOptions filters={filters} onToggle={toggleLayer} />
             {filters.questAlerts && (
               <label className="kitMap">
-                Радиус уведомления
+                {t('Радиус уведомления', 'Alert radius')}
                 <select
                   value={filters.questRadius}
                   onChange={(e) => setFilters((v) => ({ ...v, questRadius: Number(e.target.value) }))}
                 >
                   {[25, 50, 100].map((n) => (
                     <option key={n} value={n}>
-                      {n} м
+                      {n} {t('м', 'm')}
                     </option>
                   ))}
                 </select>
@@ -1066,7 +1201,13 @@ function App() {
             )}
             <hr />
             <b>{logLabels[logs.State]}</b>
-            <p className="path">{logs.Folder || 'Запусти приложение для подключения журналов EFT'}</p>
+            <p className="path">
+              {logs.Folder ||
+                t(
+                  'Запусти приложение для подключения журналов EFT',
+                  'Launch the app to connect to EFT logs',
+                )}
+            </p>
             <button
               className="action secondary"
               disabled={!native}
@@ -1079,12 +1220,23 @@ function App() {
               }}
             >
               <FolderOpen size={16} />
-              Папка логов EFT
+              {t('Папка логов EFT', 'EFT logs folder')}
             </button>
-            <p>Логи определяют начало рейда, карту и возврат в меню. Маршруты сохраняются на этом ПК.</p>
+            <p>
+              {t(
+                'Логи определяют начало рейда, карту и возврат в меню. Маршруты сохраняются на этом ПК.',
+                'Logs identify the map and when a raid starts and ends. Routes are saved on this PC.',
+              )}
+            </p>
             <hr />
             <b>{statusText}</b>
-            <p className="path">{status.Folder || 'Для отслеживания папки запусти Azimut.exe'}</p>
+            <p className="path">
+              {status.Folder ||
+                t(
+                  'Для отслеживания папки запусти Azimut.exe',
+                  'Launch Azimut.exe to monitor this folder',
+                )}
+            </p>
             <button
               className="action"
               disabled={!native}
@@ -1097,7 +1249,7 @@ function App() {
               }}
             >
               <FolderOpen size={16} />
-              Выбрать папку
+              {t('Выбрать папку', 'Choose folder')}
             </button>
             <button
               className="action secondary"
@@ -1105,32 +1257,46 @@ function App() {
               onClick={() => document.getElementById('upload').click()}
             >
               <Upload size={16} />
-              Открыть снимки
+              {t('Открыть снимки', 'Open screenshots')}
             </button>
             <input id="upload" type="file" accept=".png" multiple hidden onChange={openShots} />
             <p>
-              Сделай снимок в игре клавишей Insert. Позиция и направление берутся из имени PNG. Новая
-              точка появляется только при следующем снимке.
+              {t(
+                'Сделай снимок в игре клавишей Insert. Позиция и направление берутся из имени PNG. Новая точка появляется только при следующем снимке.',
+                'Press Insert in the game. Azimut reads your position and heading from the PNG filename. Each new screenshot adds a point.',
+              )}
             </p>
             <p>
-              Для ручного импорта сначала выбери карту и снимки одного рейда. Импорт заменит маршрут и
-              расставит точки по времени изменения файлов. Название локации в имени PNG отсутствует.
+              {t(
+                'Для ручного импорта сначала выбери карту и снимки одного рейда. Импорт заменит маршрут и расставит точки по времени изменения файлов. Название локации в имени PNG отсутствует.',
+                'Choose a map and import screenshots from one raid. This replaces the displayed route and orders points by file modification time. PNG filenames do not include the map.',
+              )}
             </p>
             <p>
-              Данные остаются на компьютере. Разрешение BSG на такую обработку логов и снимков не
-              подтверждено.
+              {t(
+                'Данные остаются на компьютере. Разрешение BSG на такую обработку логов и снимков не подтверждено.',
+                'Your raid data stays on this PC. BSG approval for processing logs and screenshots is unconfirmed.',
+              )}
             </p>
             <div className="credit">
               {location.file
-                ? 'Карта © Shebuka · tarkov.dev · CC BY-NC-SA 4.0 · изменены цвета и поворот'
-                : 'Карта © tarkov.dev'}
+                ? t(
+                    'Карта © Shebuka · tarkov.dev · CC BY-NC-SA 4.0 · изменены цвета и поворот',
+                    'Map © Shebuka · tarkov.dev · CC BY-NC-SA 4.0 · colors and rotation modified',
+                  )
+                : t('Карта © tarkov.dev', 'Map © tarkov.dev')}
             </div>
           </aside>
         )}
         {location.file &&
           floor !== location.base &&
           !location.layers.some((l) => l.n === floor && l.group) && (
-            <div className="warning">{floor}-й этаж · детальный план отсутствует</div>
+            <div className="warning">
+              {t(
+                floor + '-й этаж · детальный план отсутствует',
+                'Floor ' + floor + ' · No detailed floor plan available',
+              )}
+            </div>
           )}
         {filters.alerts && banner && (
           <div
@@ -1139,7 +1305,9 @@ function App() {
             className={'surface raidBanner ' + (banner.started ? 'start' : 'end')}
           >
             {banner.started ? <Navigation size={21} /> : <Check size={22} />}
-            <span>{banner.started ? 'Рейд начался' : 'Рейд завершён'}</span>
+            <span>
+              {banner.started ? t('Рейд начался', 'Raid started') : t('Рейд завершён', 'Raid ended')}
+            </span>
             <b>
               {locations[banner.map]?.title}
               {banner.started && roles[raid?.Side] ? ' · ' + roles[raid.Side] : ''}
@@ -1150,7 +1318,7 @@ function App() {
           <div className="surface questAlert" role="status">
             <Flag size={19} />
             <div>
-              <strong>Рядом с целью</strong>
+              <strong>{t('Рядом с целью', 'Nearby objective')}</strong>
               {nearQuest.slice(0, 3).map((p) => (
                 <button
                   key={p.id + p.hint}
@@ -1164,12 +1332,21 @@ function App() {
                     {p.title}
                     <small>{p.hint}</small>
                   </span>
-                  <b>{Math.round(p.distance)} м</b>
+                  <b>
+                    {Math.round(p.distance)} {t('м', 'm')}
+                  </b>
                 </button>
               ))}
-              {nearQuest.length > 3 && <small>Ещё целей · {nearQuest.length - 3}</small>}
+              {nearQuest.length > 3 && (
+                <small>
+                  {t('Ещё целей ·', 'More objectives ·')} {nearQuest.length - 3}
+                </small>
+              )}
             </div>
-            <button title="Скрыть уведомление о цели" onClick={() => setNearQuest(null)}>
+            <button
+              title={t('Скрыть уведомление о цели', 'Dismiss objective alert')}
+              onClick={() => setNearQuest(null)}
+            >
               <X size={15} />
             </button>
           </div>
@@ -1181,33 +1358,43 @@ function App() {
           </div>
         )}
         <div className="creditOnMap">
-          {location.file ? 'Карта © Shebuka · tarkov.dev · CC BY-NC-SA 4.0' : 'Карта © tarkov.dev'}
+          {location.file
+            ? t(
+                'Карта © Shebuka · tarkov.dev · CC BY-NC-SA 4.0',
+                'Map © Shebuka · tarkov.dev · CC BY-NC-SA 4.0',
+              )
+            : t('Карта © tarkov.dev', 'Map © tarkov.dev')}
         </div>
       </section>
       {archive && position && (
-        <nav className="archiveNav" aria-label="Просмотр маршрута">
+        <nav className="archiveNav" aria-label={t('Просмотр маршрута', 'Route replay')}>
           <button
             onClick={() => {
               reset()
               setPanel('history')
             }}
-            title="Вернуться к истории рейдов"
+            title={t('Вернуться к истории рейдов', 'Return to raid history')}
           >
-            <ArrowLeft size={16} />К рейдам
+            <ArrowLeft size={16} />
+            {t('К рейдам', 'Back to raids')}
           </button>
           <Outcome
             run={history.find((r) => r.Start === archive.Start) || archive}
             manual={resultsByRaid[archive.Start]}
             change={markResult}
           />
-          <button title="Предыдущий снимок" disabled={frame === 0} onClick={() => seek(frame - 1)}>
+          <button
+            title={t('Предыдущий снимок', 'Previous screenshot')}
+            disabled={frame === 0}
+            onClick={() => seek(frame - 1)}
+          >
             <ChevronLeft size={20} />
           </button>
           <span className="stepCount">
             {frame + 1} / {route.length}
           </span>
           <button
-            title="Следующий снимок"
+            title={t('Следующий снимок', 'Next screenshot')}
             disabled={frame === route.length - 1}
             onClick={() => seek(frame + 1)}
           >
@@ -1219,10 +1406,10 @@ function App() {
             max={route.length}
             value={frame + 1}
             disabled={route.length === 1}
-            aria-label="Снимок маршрута"
+            aria-label={t('Снимок маршрута', 'Route screenshot')}
             onChange={(e) => seek(Number(e.target.value) - 1)}
           />
-          <time>{new Date(position.at).toLocaleTimeString('ru-RU')}</time>
+          <time>{new Date(position.at).toLocaleTimeString(locale)}</time>
         </nav>
       )}
       <footer>
@@ -1233,16 +1420,16 @@ function App() {
         >
           <span className={'dot ' + (ready ? 'ready' : '')} />
           {archive
-            ? 'Архив · ' + timeLabel(archive.Start)
+            ? t('Архив · ', 'History · ') + timeLabel(archive.Start)
             : position?.imported
-              ? 'Из файла'
+              ? t('Из файла', 'From file')
               : !ready
                 ? statusText
                 : raid
-                  ? 'В рейде'
+                  ? t('В рейде', 'In raid')
                   : logs.State === 'ready'
-                    ? 'Между рейдами'
-                    : 'Снимки EFT'}
+                    ? t('Между рейдами', 'Between raids')
+                    : t('Снимки EFT', 'EFT screenshots')}
           <ChevronDown size={14} />
         </button>
         {position ? (
@@ -1259,18 +1446,22 @@ function App() {
             </span>
             <b>{Math.round(position.angle) % 360}°</b>
             <span>
-              {floorName(autoFloor, location)} {mapId === 'icebreaker' ? 'пал.' : 'эт.'}
+              {floorName(autoFloor, location)}{' '}
+              {mapId === 'icebreaker' ? t('пал.', 'deck') : t('эт.', 'fl.')}
             </span>
             <span className="age">
               {archive
                 ? dayLabel(archive.Start)
                 : position.imported
-                  ? 'Снимков · ' + route.length
+                  ? t('Снимков · ', 'Screenshots · ') + route.length
                   : age < 60
-                    ? age + ' с назад'
-                    : Math.floor(age / 60) + ' мин назад'}
+                    ? age + t(' с назад', ' s ago')
+                    : Math.floor(age / 60) + t(' мин назад', ' min ago')}
             </span>
-            <button title={archive ? 'Закрыть архив' : 'Сбросить маршрут'} onClick={reset}>
+            <button
+              title={archive ? t('Закрыть архив', 'Close replay') : t('Сбросить маршрут', 'Reset route')}
+              onClick={reset}
+            >
               <RotateCcw size={16} />
             </button>
           </div>
@@ -1278,15 +1469,17 @@ function App() {
           <button className="instruction" onClick={() => toggle('settings')}>
             <Camera size={16} />
             {!native ? (
-              'Для отслеживания рейда запусти Azimut.exe'
+              t('Для отслеживания рейда запусти Azimut.exe', 'Run Azimut.exe to track a raid')
             ) : ready ? (
               <>
-                {logs.State !== 'ready' && !raid ? 'Проверь папку логов · ' : ''}Снимок в игре{' '}
-                <kbd>Insert</kbd>
+                {logs.State !== 'ready' && !raid
+                  ? t('Проверь папку логов · ', 'Check logs folder · ')
+                  : ''}
+                {t('Снимок в игре', 'In-game screenshot')} <kbd>Insert</kbd>
               </>
             ) : (
               <>
-                Выбери папку снимков EFT <FolderOpen size={16} />
+                {t('Выбери папку снимков EFT', 'Choose EFT screenshot folder')} <FolderOpen size={16} />
               </>
             )}
           </button>
@@ -1294,12 +1487,15 @@ function App() {
         {autoInsert && raid && (
           <button
             className="stopInsert"
-            title="Отключить автонажатие Insert"
+            title={t('Отключить автонажатие Insert', 'Turn off automatic Insert')}
             disabled={changingInsert}
             onClick={() => changeInsert(false)}
           >
             <Camera size={15} />
-            Insert · {deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) + ' с' : 'пауза'}{' '}
+            Insert ·{' '}
+            {deadline
+              ? Math.max(0, Math.ceil((deadline - now) / 1000)) + t(' с', ' s')
+              : t('пауза', 'paused')}{' '}
             <X size={14} />
           </button>
         )}
@@ -1307,6 +1503,7 @@ function App() {
           <MousePointer2 size={14} /> X {format(cursor?.lng)}　 Z {format(cursor?.lat)}
         </div>
       </footer>
+      {!report && !raid && !panel && <UpdatePrompt update={update} />}
       {report && !raid && (
         <RaidReport
           home={home}

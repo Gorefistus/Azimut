@@ -25,6 +25,9 @@ import (
 var assets embed.FS
 
 type App struct {
+	version    string
+	inRaid     atomic.Bool
+	updating   atomic.Bool
 	ctx        context.Context
 	mu         sync.Mutex
 	stop       context.CancelFunc
@@ -34,6 +37,7 @@ type App struct {
 	logs       string
 	recycle    atomic.Bool
 	autoInsert atomic.Bool
+	russian    atomic.Bool
 }
 type Status struct {
 	Folder string
@@ -115,6 +119,12 @@ func (a *App) pick(logs bool) error {
 	if logs {
 		title = "Папка Logs в каталоге Escape from Tarkov"
 	}
+	if !a.russian.Load() {
+		title = "Escape from Tarkov screenshots folder"
+		if logs {
+			title = "Logs folder inside the Escape from Tarkov directory"
+		}
+	}
 	path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
 	if err != nil || path == "" {
 		return err
@@ -161,6 +171,12 @@ func (a *App) restart() {
 		autoEnabled: a.autoInsert.Load, pressInsert: sendGameInsert,
 		emit: func(key string, value any) {
 			if ctx.Err() == nil {
+				switch key {
+				case "raid":
+					a.inRaid.Store(true)
+				case "idle", "raidEnd":
+					a.inRaid.Store(false)
+				}
 				runtime.EventsEmit(a.ctx, key, value)
 			}
 		}}
@@ -281,9 +297,10 @@ func consume(ctx context.Context, w *fsnotify.Watcher, dir string, recovered str
 }
 
 func main() {
-	app := &App{}
+	waitForPreviousVersion()
+	app := &App{version: currentVersion}
 	err := wails.Run(&options.App{
-		Title: "Азимут — карта рейда", Width: 1440, Height: 900, MinWidth: 850, MinHeight: 540,
+		Title: windowTitle(windowsLanguage() == "ru"), Width: 1440, Height: 900, MinWidth: 850, MinHeight: 540,
 		WindowStartState: options.Maximised,
 		BackgroundColour: options.NewRGB(16, 21, 24),
 		Windows:          &windows.Options{Theme: windows.Dark},
