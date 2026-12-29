@@ -100,6 +100,9 @@ type journal struct {
 	lobbySince       int64
 	settings         []raidSetting
 	sessionStart     int
+	profilePrepared  bool
+	resultsLoaded    bool
+	menuAt           int64
 }
 
 type raidSetting struct {
@@ -150,6 +153,27 @@ func (j *journal) finish(at int64) {
 	j.pending = ""
 	j.pendingSide = ""
 	j.lobbySince = at
+}
+
+// EFT reloads the profile once for results and again for the main menu.
+// A single reload can log multiple preparations.
+func (j *journal) trackProfileReload(key string, at int64) {
+	if len(j.raids) <= j.sessionStart || j.menuAt != 0 {
+		return
+	}
+	switch key {
+	case "PrepareSelectedProfileLocally":
+		j.profilePrepared = true
+	case "CompleteSelectedProfile":
+		if !j.profilePrepared {
+			return
+		}
+		if j.resultsLoaded {
+			j.menuAt = at
+		}
+		j.resultsLoaded = true
+		j.profilePrepared = false
+	}
 }
 
 func (j *journal) line(s string) {
@@ -224,9 +248,11 @@ func (j *journal) line(s string) {
 		}
 		run := &Raid{Map: mapID, Start: at, Mode: j.modeAt(at), Side: j.pendingSide, lobbySince: j.lobbySince}
 		j.finish(at)
+		j.profilePrepared, j.resultsLoaded, j.menuAt = false, false, 0
 		j.raids = append(j.raids, run)
 	default:
 		if strings.Contains(key, "Profile") {
+			j.trackProfileReload(key, at)
 			if key == "CompleteSelectedProfile" && j.modeAt(at) == "PvpSeason" {
 				j.seasonSelections = append(j.seasonSelections, at)
 			}
@@ -307,6 +333,7 @@ func sessions(root string) ([]string, error) {
 type tracker struct {
 	legacyStore       string
 	ocrResults        <-chan OCRResult
+	stopOCR           func()
 	seasonStart       int64
 	seasonOffsets     map[string]int64
 	seasonCreated     int64
@@ -501,6 +528,7 @@ func (t *tracker) poll(now int64) error {
 		return err
 	}
 	initial := t.lastFile == ""
+	previousDir, previousMenu := t.lastDir, t.log.menuAt
 	previousSeason := t.seasonStart
 	before := t.log.active()
 	beforeSide := ""
@@ -625,6 +653,12 @@ func (t *tracker) poll(now int64) error {
 		t.publish()
 	} else if resultsChanged {
 		t.publish()
+	}
+	// Results may have ended the raid via OCR before either profile reload.
+	// Only stop capture here, leaving the report and selected route intact.
+	if !initial && current == nil && t.stopOCR != nil &&
+		(previousDir != t.lastDir || previousMenu != t.log.menuAt) {
+		t.stopOCR()
 	}
 	return nil
 }

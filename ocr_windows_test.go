@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestOCRArchiveIsolation(t *testing.T) {
@@ -45,5 +46,67 @@ func TestOCRBridgeRejectsWrongRaidAndDisabled(t *testing.T) {
 	a.observeRaid("idle", nil)
 	if a.ocrTarget.Load() != nil {
 		t.Fatal("idle raid")
+	}
+}
+
+func TestOCRStopsAtMainMenu(t *testing.T) {
+	for _, scenario := range []string{"log end", "OCR end", "single poll"} {
+		t.Run(scenario, func(t *testing.T) {
+			dir := t.TempDir()
+			a := App{ocrResults: make(chan OCRResult, 2)}
+			if err := a.ConfigureOCR("visible", "auto"); err != nil {
+				t.Fatal(err)
+			}
+			tr := tracker{dir: dir, store: filepath.Join(dir, "routes.json"),
+				emit: a.observeRaid, stopOCR: func() { a.ocrTarget.Store(nil) }}
+			tr.load()
+			tm := time.Now().Truncate(time.Second).Add(-2 * time.Minute)
+			start := tm.UnixMilli()
+			sec := func(n int) time.Time { return tm.Add(time.Duration(n) * time.Second) }
+			poll := func(n int, lines string) {
+				t.Helper()
+				writeOCRLog(t, dir, tm, lines)
+				if err := tr.poll(sec(n).UnixMilli()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			poll(1, "")
+			if scenario == "OCR end" {
+				at := sec(58).UnixMilli()
+				tr.applyOCR(testOCRFrame(t, start, at, `{"type":"summary","outcome":"Survived"}`), at)
+			}
+			results := logLine(sec(60), "PrepareSelectedProfileLocally") +
+				logLine(sec(61), "PrepareSelectedProfileLocally") +
+				logLine(sec(61), "CompleteSelectedProfile") +
+				logLine(sec(61), "CompleteSelectedProfile")
+			if scenario != "single poll" {
+				poll(62, results)
+				if target := a.ocrTarget.Load(); target == nil || target.until == 0 {
+					t.Fatal("stopped while results are visible")
+				}
+			}
+			menu := results + logLine(sec(80), "PrepareSelectedProfileLocally") +
+				logLine(sec(80), "CompleteSelectedProfile")
+			poll(81, menu)
+			if a.ocrTarget.Load() != nil || a.SubmitOCR(OCRResult{Start: start}) {
+				t.Fatal("OCR still active in menu")
+			}
+			// A queued frame from the last results screen can still be saved.
+			now := sec(81).UnixMilli()
+			tr.applyOCR(testOCRFrame(t, start, now, `{"type":"statistics","ammoUsed":100}`), now)
+			tr.applyOCR(testOCRFrame(t, start, sec(79).UnixMilli(), `{"type":"statistics","ammoUsed":6}`), now)
+			if r := tr.history[start]; r == nil || r.OCR == nil || r.OCR.AmmoUsed == nil || *r.OCR.AmmoUsed != 6 {
+				t.Fatal("incorrect cutoff for queued frames")
+			}
+			poll(90, menu)
+			if a.ocrTarget.Load() != nil {
+				t.Fatal("OCR restarted before the next raid")
+			}
+			poll(101, menu+logLine(sec(100), "GameStarted: online"))
+			if target := a.ocrTarget.Load(); target == nil || target.start != sec(100).UnixMilli() ||
+				target.until != 0 || tr.log.menuAt != 0 || tr.log.resultsLoaded {
+				t.Fatal("next raid did not reset the OCR window")
+			}
+		})
 	}
 }

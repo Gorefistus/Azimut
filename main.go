@@ -207,6 +207,7 @@ func (a *App) restart() {
 	a.ocrResults = make(chan OCRResult, 16)
 	t := &tracker{ocrResults: a.ocrResults, dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes-ocr.json"), legacyStore: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
 		autoEnabled: a.canAutoInsert, pressInsert: sendGameInsert,
+		stopOCR: func() { a.ocrTarget.Store(nil) },
 		emit: func(key string, value any) {
 			if ctx.Err() == nil {
 				a.observeRaid(key, value)

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 )
 
+// Safety limit if the game stops writing logs before the main menu.
 const ocrWindowMS = int64(10 * time.Minute / time.Millisecond)
 
 type OCRKill struct {
@@ -189,6 +190,7 @@ func (t *tracker) applyOCR(frame OCRResult, now int64) {
 	}
 	r := j.raids[len(j.raids)-1]
 	if r.Start != frame.Start || r.EstimatedEnd || j.pending != "" ||
+		j.menuAt != 0 && frame.ObservedAt >= j.menuAt ||
 		r.End != 0 && frame.ObservedAt-r.End > ocrWindowMS ||
 		r.End == 0 && frame.ObservedAt-r.Start > maxRaidMS ||
 		r.Mode != "" && t.mode != "" && r.Mode != t.mode {

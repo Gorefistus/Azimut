@@ -1,6 +1,8 @@
 # Azimut Live OCR
 
-The experimental map reads the extraction list, raid outcome, kill table and statistics from EFT during a tracked raid and for up to ten minutes after it ends. The default capture mode samples the visible game area about every 650 ms while EFT is in focus. Switching apps or covering the game pauses capture. Background mode uses Windows Graphics Capture with its system border. Choose a capture mode, turn recognition off or override the game language in Settings.
+The experimental map reads the extraction list, raid outcome, kill table and statistics during a tracked raid and on the results screens. The OCR process exits when the EFT log reports the second profile reload after the raid, which indicates a return to the main menu. It starts again at the next raid if recognition is enabled. A ten-minute limit after raid end stops capture if the menu signal never arrives.
+
+The default capture mode samples the visible game area about every 650 ms while EFT is in focus. Switching apps or covering the game pauses capture. Background mode uses Windows Graphics Capture with its system border. Choose a capture mode, turn recognition off or override the game language in Settings.
 
 The map highlights names seen on the extraction list. Amber markers require confirmation. Check conditions and timers in the game. A missing marker does not establish that the exit is closed. Select a matched name to focus the map. Transit destinations are listed separately.
 
