@@ -305,13 +305,15 @@ function App() {
   const [logs, setLogs] = useState({ State: native ? 'starting' : 'browser', Folder: '' })
   const [routes, setHistory] = useState([])
   const [loggedRaids, setLogRaids] = useState([])
+  const [firstRun, setFirstRun] = useState(0)
+  const [hideEarlier, setHideEarlier] = useStored('hide-earlier-raids', true)
   const [fallback, setFallback] = useStored('default-raid-outcome', 'Killed')
   const fallbackRef = useRef(fallback)
   fallbackRef.current = validDefault(fallback)
   const [defaults, setDefaults] = useStored('raid-defaults-v1', {})
   const { history, logRaids, resolve } = useMemo(
-    () => resolveRaids(routes, loggedRaids, defaults),
-    [routes, loggedRaids, defaults],
+    () => resolveRaids(routes, loggedRaids, defaults, hideEarlier ? firstRun : 0),
+    [routes, loggedRaids, defaults, hideEarlier, firstRun],
   )
   const [home, setHome] = useState(true)
   const [period, setPeriod] = useState('today')
@@ -643,6 +645,7 @@ function App() {
         }),
         runtime.EventsOn('autoInsert', setAutoInsert),
         runtime.EventsOn('insertInterval', setIntervalRange),
+        runtime.EventsOn('firstRun', setFirstRun),
         runtime.EventsOn('nextInsert', (value) => {
           setNow(Date.now())
           setDeadline(value)
@@ -1203,6 +1206,37 @@ function App() {
               </p>
             )}
             <hr />
+            <button
+              type="button"
+              className="row"
+              role="switch"
+              aria-checked={hideEarlier}
+              onClick={() => {
+                if (!hideEarlier && archive && archive.End < firstRun) reset()
+                setHideEarlier(!hideEarlier)
+              }}
+            >
+              {t('Скрывать рейды до первого запуска', 'Hide raids before first launch')}
+              <i className={hideEarlier ? 'checked' : ''}>
+                {hideEarlier && <Check size={14} strokeWidth={3} />}
+              </i>
+            </button>
+            <p>
+              {t(
+                'Исключает старые рейды из истории, статистики и тепловой карты. Данные остаются на диске.',
+                'Excludes older raids from History, stats and the heatmap. Saved data stays on disk.',
+              )}
+              {firstRun > 0 && (
+                <>
+                  {' '}
+                  {t('Первый запуск', 'First launch')} ·{' '}
+                  {new Date(firstRun).toLocaleString(locale, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  })}
+                </>
+              )}
+            </p>
             <label className="kitMap defaultOutcome">
               {t('Исход, если не определён', 'Fallback raid outcome')}
               <select value={validDefault(fallback)} onChange={(e) => setFallback(e.target.value)}>

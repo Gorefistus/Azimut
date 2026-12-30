@@ -7,12 +7,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
+	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
-	"github.com/fsnotify/fsnotify"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -36,8 +36,10 @@ type App struct {
 	stop           context.CancelFunc
 	done           chan struct{}
 	config         string
+	firstRun       int64
 	folder         string
 	logs           string
+	autoLogs       bool
 	cleanup        atomic.Value
 	controls       string
 	autoInsert     atomic.Bool
@@ -63,10 +65,34 @@ func documents() string {
 	return filepath.Join(home, "Documents")
 }
 
+// Earlier versions did not record first launch. On upgrade the profile
+// directory predates settings changes and atomic rewrites of the archive.
+func firstRunTime(dir string) int64 {
+	path := filepath.Join(dir, "first-run.txt")
+	if data, err := os.ReadFile(path); err == nil {
+		if at, err := strconv.ParseInt(string(data), 10, 64); err == nil && at > 0 {
+			return at
+		}
+	}
+	now := time.Now().UnixMilli()
+	if info, err := os.Stat(dir); err == nil {
+		if raw, ok := info.Sys().(*syscall.Win32FileAttributeData); ok {
+			if at := raw.CreationTime.Nanoseconds() / 1e6; at > 0 && at < now {
+				now = at
+			}
+		}
+	}
+	if os.MkdirAll(dir, 0700) == nil {
+		_ = os.WriteFile(path, []byte(strconv.FormatInt(now, 10)), 0600)
+	}
+	return now
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	dir, _ := os.UserConfigDir()
 	a.config = filepath.Join(dir, "AzimutCustoms", "folder.txt")
+	a.firstRun = firstRunTime(filepath.Dir(a.config))
 	a.cleanup.Store(readCleanup(a.config))
 	a.controls = filepath.Join(dir, "Battlestate Games", "Escape from Tarkov", "Settings", "Control.ini")
 	auto, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "auto-insert.txt"))
@@ -75,8 +101,10 @@ func (a *App) startup(ctx context.Context) {
 	a.insertInterval.Store(&interval)
 	a.folder = filepath.Join(documents(), "Escape from Tarkov", "Screenshots")
 	a.logs = findLogs()
+	a.autoLogs = true
 	if s, err := os.ReadFile(filepath.Join(dir, "AzimutCustoms", "logs.txt")); err == nil && filepath.IsAbs(string(s)) {
-		a.logs = string(s)
+		a.logs = logsRoot(string(s))
+		a.autoLogs = false
 	}
 	if s, err := os.ReadFile(a.config); err == nil && filepath.IsAbs(string(s)) {
 		a.folder = string(s)
@@ -176,12 +204,14 @@ func (a *App) pick(logs bool) error {
 	config := a.config
 	if logs {
 		config = filepath.Join(filepath.Dir(config), "logs.txt")
+		path = logsRoot(path)
 	}
 	if err = os.WriteFile(config, []byte(path), 0600); err != nil {
 		return err
 	}
 	if logs {
 		a.logs = path
+		a.autoLogs = false
 	} else {
 		a.folder = path
 	}
@@ -207,6 +237,7 @@ func (a *App) restart() {
 	runtime.EventsEmit(a.ctx, "cleanup", a.cleanupMode())
 	runtime.EventsEmit(a.ctx, "autoInsert", a.autoInsert.Load())
 	runtime.EventsEmit(a.ctx, "insertInterval", a.interval())
+	runtime.EventsEmit(a.ctx, "firstRun", a.firstRun)
 	a.ocrTarget.Store(nil)
 	a.ocrResults = make(chan OCRResult, 16)
 	t := &tracker{ocrResults: a.ocrResults, dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes-ocr.json"), legacyStore: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
@@ -224,122 +255,12 @@ func (a *App) restart() {
 				runtime.EventsEmit(a.ctx, key, value)
 			}
 		}}
+	if a.autoLogs {
+		t.discoverLogs = findLogs
+	}
 	go a.watchBindings(ctx)
 	go a.watchOCR(ctx)
 	go func() { defer close(done); t.run(ctx) }()
-}
-
-// Watch new PNG names only. The tracker handles log parsing and recovery.
-func watch(ctx context.Context, dir string, emit func(string, any)) {
-	last := ""
-	var missingSince time.Time
-	for ctx.Err() == nil {
-		attempt := time.Now()
-		status := func(state string) {
-			if state != last {
-				emit("status", Status{dir, state})
-				last = state
-			}
-		}
-		w, err := fsnotify.NewWatcher()
-		if err == nil {
-			err = w.Add(dir)
-		}
-		if err != nil {
-			if w != nil {
-				w.Close()
-			}
-			if os.IsNotExist(err) {
-				if missingSince.IsZero() {
-					missingSince = attempt
-				}
-				status("missing")
-			} else {
-				status("error")
-			}
-		} else {
-			// EFT may create both Screenshots and its first PNG between retries.
-			// Only recover a new file from that gap, never an old raid on startup.
-			recovered := ""
-			if !missingSince.IsZero() {
-				recovered = recoverFirstShot(dir, missingSince, emit)
-				missingSince = time.Time{}
-			}
-			status("ready")
-			consume(ctx, w, dir, recovered, emit)
-			w.Close()
-			if ctx.Err() != nil {
-				return
-			}
-			status("error")
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(2 * time.Second):
-		}
-	}
-}
-
-func recoverFirstShot(dir string, since time.Time, emit func(string, any)) string {
-	entries, _ := os.ReadDir(dir)
-	var latest string
-	var fix Position
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		p, err := parsePosition(entry.Name())
-		if err != nil {
-			continue
-		}
-		info, err := entry.Info()
-		if err == nil && !info.ModTime().Before(since) {
-			latest, fix, since = entry.Name(), p, info.ModTime()
-		}
-	}
-	if latest != "" {
-		emit("shot", screenshot{Fix{fix, since.UnixMilli()}, latest})
-	}
-	return latest
-}
-
-func consume(ctx context.Context, w *fsnotify.Watcher, dir string, recovered string, emit func(string, any)) {
-	check := time.NewTicker(4 * time.Second)
-	defer check.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-w.Errors:
-			return
-		case <-check.C:
-			if _, err := os.Stat(dir); err != nil {
-				return
-			}
-		case event, ok := <-w.Events:
-			if !ok {
-				return
-			}
-			if !event.Has(fsnotify.Create) || !strings.EqualFold(filepath.Ext(event.Name), ".png") {
-				continue
-			}
-			if filepath.Base(event.Name) == recovered {
-				recovered = ""
-				continue
-			}
-			p, err := parsePosition(event.Name)
-			if err != nil {
-				emit("invalid", err.Error())
-				continue
-			}
-			at := time.Now()
-			if info, err := os.Stat(event.Name); err == nil {
-				at = info.ModTime()
-			}
-			emit("shot", screenshot{Fix{p, at.UnixMilli()}, filepath.Base(event.Name)})
-		}
-	}
 }
 
 func main() {

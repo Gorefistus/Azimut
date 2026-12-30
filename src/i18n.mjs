@@ -32,6 +32,10 @@ const errors = new Map([
     'Windows rejected Insert. Automatic screenshots are paused until the next raid.',
   ],
   [
+    'Точка сохранена. Очередь очистки заполнена, снимок оставлен на диске.',
+    'Point saved. Cleanup queue full. The screenshot was kept on disk.',
+  ],
+  [
     'Точка сохранена. Не удалось отправить снимок в корзину.',
     'Point saved. Could not move the screenshot to the Recycle Bin.',
   ],

@@ -26,7 +26,14 @@ export function recordDefault(saved, run, preference) {
   return { ...saved, [run.Start]: validDefault(preference) }
 }
 
-export function resolveRaids(routes, logs, defaults) {
+export function resolveRaids(routes, logs, defaults, firstRun = 0) {
+  // Keep the raid already in progress at first launch. An estimated end
+  // after a crash cannot prove that the raid was still running.
+  if (firstRun > 0) {
+    const visible = (r) => r.Start >= firstRun || (!r.EstimatedEnd && r.End >= firstRun)
+    routes = routes.filter(visible)
+    logs = logs.filter(visible)
+  }
   const logged = new Map()
   for (const r of [...routes, ...logs]) {
     if (Object.hasOwn(outcomes, r.Outcome) && (!logged.has(r.Start) || r.OutcomeSource !== 'ocr'))

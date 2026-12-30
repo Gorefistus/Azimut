@@ -330,7 +330,24 @@ func sessions(root string) ([]string, error) {
 	return dirs, nil
 }
 
+// A selected EFT session is only valid until the game is launched again.
+// Follow sibling sessions only inside the game's Logs directory.
+func logsRoot(dir string) string {
+	parent := filepath.Dir(dir)
+	if strings.EqualFold(filepath.Base(parent), "Logs") {
+		name := strings.ToLower(filepath.Base(dir))
+		if strings.HasPrefix(name, "log_") {
+			if _, err := time.Parse("2006.01.02_15-04-05", first19(name[4:])); err == nil {
+				return parent
+			}
+		}
+	}
+	return dir
+}
+
 type tracker struct {
+	discoverLogs      func() string
+	nextDiscovery     time.Time
 	legacyStore       string
 	ocrResults        <-chan OCRResult
 	stopOCR           func()
@@ -453,14 +470,15 @@ func (t *tracker) publish() bool {
 	return err == nil
 }
 
-func addFix(r *Raid, fix Fix) {
+func addFix(r *Raid, fix Fix) bool {
 	for _, existing := range r.Points {
 		// The create event can precede the final timestamp by a few ms.
 		if delta := existing.At - fix.At; delta > -1000 && delta < 1000 && existing.Position == fix.Position {
-			return
+			return false
 		}
 	}
 	r.Points = append(r.Points, fix)
+	return true
 }
 
 // Rebuild past routes from screenshot timestamps and raid intervals, even
@@ -488,13 +506,13 @@ func (t *tracker) restore() {
 			}
 		}
 	}
+	t.restoreShots(runs)
+}
+
+func (t *tracker) restoreShots(runs []*Raid) {
 	files, _ := os.ReadDir(t.shots)
 	for _, file := range files {
-		if file.IsDir() {
-			continue
-		}
-		p, err := parsePosition(file.Name())
-		if err != nil {
+		if file.IsDir() || !strings.EqualFold(filepath.Ext(file.Name()), ".png") {
 			continue
 		}
 		info, err := file.Info()
@@ -510,7 +528,9 @@ func (t *tracker) restore() {
 		if r.Map == "unknown" || at-r.Start > maxRaidMS || r.End != 0 && at >= r.End {
 			continue
 		}
-		addFix(r, Fix{p, at})
+		if p, err := parsePosition(file.Name()); err == nil {
+			addFix(r, Fix{p, at})
+		}
 	}
 	for _, r := range runs {
 		if r.archivable() {
@@ -524,7 +544,16 @@ const maxRaidMS = int64(3 * time.Hour / time.Millisecond)
 
 func (t *tracker) poll(now int64) error {
 	t.currentSession = false
+	t.dir = logsRoot(t.dir)
 	dirs, err := sessions(t.dir)
+	if os.IsNotExist(err) && t.discoverLogs != nil && time.Now().After(t.nextDiscovery) {
+		t.nextDiscovery = time.Now().Add(5 * time.Second)
+		if path := t.discoverLogs(); path != t.dir {
+			t.dir = path
+			t.state = ""
+			dirs, err = sessions(t.dir)
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -532,6 +561,7 @@ func (t *tracker) poll(now int64) error {
 	previousDir, previousMenu := t.lastDir, t.log.menuAt
 	previousSeason := t.seasonStart
 	before := t.log.active()
+	previousRuns := len(t.log.raids)
 	beforeSide := ""
 	if before != nil {
 		beforeSide = before.Side
@@ -629,12 +659,21 @@ func (t *tracker) poll(now int64) error {
 		r.EstimatedEnd = true
 		t.log.finish(r.Start + maxRaidMS)
 	}
-	t.status("ready")
+	if t.currentSession {
+		t.status("ready")
+	} else {
+		t.status("waiting")
+	}
+	newRuns := len(t.log.raids) > previousRuns
 	if initial {
 		t.restore()
+	} else if newRuns {
+		// Screenshot creation can beat a buffered GameStarted line. Recover
+		// only the new raids, before emitting the live route to the UI.
+		t.restoreShots(t.log.raids[previousRuns:])
 	}
 	current := t.log.active()
-	if initial || resultsChanged || before != current {
+	if initial || resultsChanged || before != current || newRuns {
 		t.publishLogRaids()
 	}
 	if resultsChanged && !initial && len(t.log.raids) > 0 {
@@ -652,7 +691,7 @@ func (t *tracker) poll(now int64) error {
 	} else if current != nil && current.Side != beforeSide {
 		t.emit("raidSide", current.Side)
 		t.publish()
-	} else if resultsChanged {
+	} else if resultsChanged || newRuns {
 		t.publish()
 	}
 	// Results may have ended the raid via OCR before either profile reload.
@@ -681,6 +720,7 @@ func (t *tracker) tick() {
 }
 
 func (t *tracker) run(ctx context.Context) {
+	started := time.Now()
 	t.load()
 	t.tick()
 	if t.log.active() == nil {
@@ -696,7 +736,7 @@ func (t *tracker) run(ctx context.Context) {
 		plan  shotCleanup
 	}
 	queue := make(chan event, 32)
-	go watch(ctx, t.shots, func(k string, v any) {
+	go watchFrom(ctx, t.shots, started, func(k string, v any) {
 		var plan shotCleanup
 		if k == "shot" {
 			plan = t.prepareCleanup(v.(screenshot))
@@ -706,6 +746,19 @@ func (t *tracker) run(ctx context.Context) {
 		case <-ctx.Done():
 		}
 	})
+	// Windows can hold a PNG open or block in the Recycle Bin. Keep log
+	// reads independent and only enqueue files after a successful save.
+	cleanup := make(chan event, 16)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case e := <-cleanup:
+				t.cleanShot(ctx, e.value.(screenshot), e.plan)
+			}
+		}
+	}()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	var plan insertSchedule
@@ -756,18 +809,22 @@ func (t *tracker) run(ctx context.Context) {
 					t.emit("invalid", "Неизвестная локация в логе EFT")
 					continue
 				}
-				addFix(r, fix)
+				if !addFix(r, fix) {
+					continue
+				}
 				t.history[r.Start] = r
 				saved = t.publish()
 			} else if t.state == "ready" {
 				continue
 			}
 			t.emit("shot", fix.Position)
-			if saved {
-				t.cleanShot(ctx, shot, e.plan)
+			if saved && e.plan.mode != "" {
+				select {
+				case cleanup <- e:
+				default:
+					t.emit("invalid", "Точка сохранена. Очередь очистки заполнена, снимок оставлен на диске.")
+				}
 			}
-			// A delayed file operation must not dispatch input before
-			// the next log check.
 			continue
 		}
 		if plan.update(ctx, t, watching, time.Now()) {

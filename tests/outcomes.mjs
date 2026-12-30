@@ -21,6 +21,7 @@ try {
       main: {
         App: {
           Start: async () => {
+            h.firstRun(Number(localStorage.getItem('mockFirstRun') || 0))
             h.status({ State: 'ready' })
             h.logs({ State: 'ready' })
             h.mode('Regular')
@@ -95,6 +96,23 @@ try {
   await settings()
   await finish(3)
   assert.equal(await report.locator('small').innerText(), 'Нет записи в логе')
+  await close()
+  await p.evaluate(() => localStorage.setItem('mockFirstRun', String(Date.now())))
+  await p.reload()
+  await settings()
+  const hide = p.getByRole('switch', { name: 'Скрывать рейды до первого запуска' })
+  assert.equal(await hide.getAttribute('aria-checked'), 'true')
+  assert.equal(await p.locator('.hqRun').count(), 0)
+  await hide.click()
+  await settings()
+  await p.locator('.hqRun').first().waitFor()
+  await p.reload()
+  await settings()
+  assert.equal(await hide.getAttribute('aria-checked'), 'false')
+  await hide.click()
+  await settings()
+  await p.getByTitle('История рейдов').click()
+  assert.equal(await p.locator('.historyRow').count(), 0)
   assert.deepEqual(errors, [])
   console.log(
     'Default outcomes, no-route raids, history, persistence, manual and delayed results passed',

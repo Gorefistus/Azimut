@@ -37,7 +37,12 @@
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.3.0
+## What's new in 1.3.1
+
+- **Live tracking recovery.** Azimut checks for missed PNGs every two seconds, catches up when the raid start arrives late and follows new EFT log sessions. Screenshot cleanup runs independently of log reading.
+- **History starts at first launch.** By default, earlier raids are excluded from History, HQ stats and the heatmap. Turn off **Settings → Hide raids before first launch** to see them again. Existing installations use the profile folder's creation time as an estimate. [How the filter works](docs/guide.md#history)
+
+## Live OCR and screenshot timing
 
 **Live OCR is on by default.** Open the extraction list in EFT to highlight matching exits on the map. After the raid, pause briefly on the outcome, kill list and combat statistics screens. Azimut adds what it can read to your report and HQ. Check exit conditions in EFT and correct missed outcomes in History.
 

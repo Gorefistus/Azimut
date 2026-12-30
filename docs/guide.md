@@ -20,6 +20,12 @@
 
 **Borderless** mode reads the visible game window while EFT is in focus. Switching apps pauses capture. **Background** mode uses Windows Graphics Capture and may show a system border. The OCR process exits when the log indicates a return to the main menu. If this signal is missing, a ten-minute limit applies after raid end. The next tracked raid starts recognition again.
 
+## Live tracking recovery
+
+You can open Azimut before EFT. If you select a dated `log_…` session inside `Logs`, Azimut follows its parent folder so the next game session can be detected. If the automatically detected log folder is missing, Azimut retries discovery. Manually chosen folders keep their paths.
+
+Azimut listens for new PNGs and checks the screenshot folder every two seconds for missed events. When the game writes the raid start late, Azimut checks for screenshots taken since that start time. Cleanup runs separately after the route is saved. If tracking still stalls, check both folder paths in Settings and confirm EFT is writing the active log and coordinate-bearing PNGs there.
+
 ## Language
 
 Starting in version 1.1.0, **Settings → Language** offers **System**, **English** and **Русский**. The default, **System**, uses Russian when the Windows display language is Russian and English otherwise. You can change this setting between raids.
@@ -149,6 +155,10 @@ Manual corrections have highest priority, followed by a confirmed log entry, the
 
 ## History
 
+**Settings → Hide raids before first launch** is on by default. It excludes raids completed before you first opened Azimut from History, HQ statistics, recent raids and the heatmap, including the **All time** view. A raid already in progress at first launch remains visible. Turn the switch off to include the earlier records again. The filter leaves game logs, saved routes, outcomes and quest progress intact.
+
+Settings shows the cutoff in local time. New installations record the first launch. Versions before 1.3.1 did not save this timestamp, so an upgrade uses the creation time of the existing Azimut profile folder as an estimate. If the folder was copied or recreated, the date may differ from your original first launch.
+
 After returning to the game menu, click **Review route** in the raid summary or return to the map. Open **History** and choose a raid by location, date and time. The number on the right is the screenshot count. Replay starts at the last screenshot.
 
 Use the **←** and **→** buttons, your keyboard's arrow keys or the slider, or click a point on the route. Coordinates, time, heading, floor and nearby landmarks follow the selected screenshot. Yellow shows the route up to that point. Gray shows the rest. **Back to raids** returns to the list. The circular arrow at the bottom closes replay. Starting a new raid closes the archive automatically.
@@ -172,6 +182,7 @@ Azimut stores these files under `%APPDATA%\AzimutCustoms`.
 | `routes-ocr.json` | Routes and recognized raid data, including combat counters and kill rows. Images, player names and raw OCR text are discarded. |
 | `routes.json` | Earlier route archive. Azimut imports these routes and leaves the original file untouched. |
 | `insert-interval.json` | Minimum and maximum repeat delay for Automatic Insert |
+| `first-run.txt` | First launch time used by the optional history filter |
 | `logs.txt`, `folder.txt` | Paths to the log and screenshot folders |
 | `cleanup.txt`, `auto-insert.txt` | Screenshot cleanup and Automatic Insert preferences |
 
