@@ -22,6 +22,12 @@
 
 ## Live tracking recovery
 
+Open **Settings → Diagnostics** while EFT is running. The panel refreshes every second. Check the application log name and modification time against the current game session. A readable log can belong to a previous session. Look for the **GameStarted** time and the detected map.
+
+Take a screenshot with EFT's own screenshot key. **Detected PNG** shows the last file event, including rejected screenshots. **Latest in folder** reflects the latest file still present after cleanup. **Route point** shows the last recorded position in the most recent raid. If a valid screenshot arrived before the raid start, the panel can show when Azimut recovers it.
+
+Use **Copy diagnostics** to share a text summary. It excludes paths, filenames, coordinates, images and raw log lines. It includes local times, the map identifier and whether the screenshot path uses OneDrive. Nothing is sent automatically.
+
 You can open Azimut before EFT. If you select a dated `log_…` session inside `Logs`, Azimut follows its parent folder so the next game session can be detected. If the automatically detected log folder is missing, Azimut retries discovery. Manually chosen folders keep their paths.
 
 Azimut listens for new PNGs and checks the screenshot folder every two seconds for missed events. When the game writes the raid start late, Azimut checks for screenshots taken since that start time. Cleanup runs separately after the route is saved. If tracking still stalls, check both folder paths in Settings and confirm EFT is writing the active log and coordinate-bearing PNGs there.
@@ -211,9 +217,10 @@ node tests/language-updates.mjs
 node tests/screenshots.mjs
 node tests/outcomes.mjs
 node tests/ocr.mjs
+node tests/diagnostics.mjs
 $env:GOCACHE = "$PWD\.work\gocache"
 $env:GOMODCACHE = "$PWD\.work\gomod"
 go test -tags "integration,desktop,production" -run TestDesktop -count=1 .
 ```
 
-The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The seventh covers raid defaults and late log entries. The eighth checks both OCR languages, extract markers, combat reports and settings. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.
+The first script checks the interface in Edge. The second covers map switching, settings and the archive. The third uses test data to check HQ, map recommendations and the heatmap. The fourth checks items, keys, Kappa and alerts. The fifth checks language selection and update prompts using a simulated release. The sixth checks key detection, Print Screen warnings and cleanup controls. The seventh covers raid defaults and late log entries. The eighth checks both OCR languages, extract markers, combat reports and settings. The ninth checks live diagnostics and the contents of the copied report. The final command launches a hidden WebView2 window and tests a raid from start to finish, including sending a temporary test file to the Recycle Bin.

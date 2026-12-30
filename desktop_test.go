@@ -71,7 +71,14 @@ func TestDesktop(t *testing.T) {
      if(stage===3 && !document.querySelector('.report')){stage++;document.querySelector('[title="История рейдов"], [title="Raid history"]').click()}
      if(stage===4 && document.querySelector('.historyRow .outcome.Survived')){stage++;document.querySelector('.past').click()}
      if(stage===5 && scav && pos && source.includes(ru()?'Архив':'History')){
-       clearInterval(poll);window.runtime.EventsEmit('test:pass')
+       stage++
+       window.go.main.App.Diagnostics().then(d=>{
+         if(d.LogState==='ready' && d.LogFile==='application_000.log' && d.FolderState==='ready' &&
+            d.Map==='customs' && d.Start && d.End && d.EndReason==='PrepareSelectedProfileLocally' &&
+            d.PNGResult==='saved' && d.PNGAt===d.LastPoint){
+           clearInterval(poll);window.runtime.EventsEmit('test:pass')
+         }else{stage=5}
+       })
      }
     },100);
    `)

@@ -14,14 +14,18 @@ import (
 // fsnotify gives immediate feedback. Reconcile recently written files even
 // when Windows silently drops events or cannot subscribe to this folder.
 type shotFeed struct {
-	dir   string
-	since time.Time
-	seen  map[string]time.Time
-	emit  func(string, any)
+	dir    string
+	since  time.Time
+	seen   map[string]time.Time
+	emit   func(string, any)
+	latest int64
 }
 
 func (f *shotFeed) record(name string, at time.Time, notifyInvalid bool) {
 	if at.Before(f.since) {
+		if notifyInvalid {
+			f.emit("invalid", pngFailure{at: at.UnixMilli(), reason: "oldFile"})
+		}
 		return
 	}
 	key := strings.ToLower(name)
@@ -31,9 +35,14 @@ func (f *shotFeed) record(name string, at time.Time, notifyInvalid bool) {
 	f.seen[key] = at
 	p, err := parsePosition(name)
 	if err != nil {
-		if notifyInvalid {
-			f.emit("invalid", err.Error())
+		failure := pngFailure{at: at.UnixMilli(), reason: "filename"}
+		if filenameRE.MatchString(name) || joinedRE.MatchString(name) {
+			failure.reason = "coordinates"
 		}
+		if notifyInvalid {
+			failure.message = err.Error()
+		}
+		f.emit("invalid", failure)
 		return
 	}
 	f.emit("shot", screenshot{Fix{p, at.UnixMilli()}, name})
@@ -53,8 +62,13 @@ func (f *shotFeed) scan() error {
 		return err
 	}
 	recent := files[:0]
+	f.latest = 0
 	for _, file := range files {
-		if !file.IsDir() && !file.ModTime().Before(f.since) && strings.EqualFold(filepath.Ext(file.Name()), ".png") {
+		if file.IsDir() || !strings.EqualFold(filepath.Ext(file.Name()), ".png") {
+			continue
+		}
+		f.latest = max(f.latest, file.ModTime().UnixMilli())
+		if !file.ModTime().Before(f.since) {
 			recent = append(recent, file)
 		}
 	}
@@ -81,11 +95,11 @@ func (f *shotFeed) scan() error {
 }
 
 func watch(ctx context.Context, dir string, emit func(string, any)) {
-	watchFrom(ctx, dir, time.Now(), emit)
+	watchFrom(ctx, dir, time.Now(), emit, nil)
 }
 
-func watchFrom(ctx context.Context, dir string, since time.Time, emit func(string, any)) {
-	f := shotFeed{dir, since, make(map[string]time.Time), emit}
+func watchFrom(ctx context.Context, dir string, since time.Time, emit func(string, any), report func(FolderCheck)) {
+	f := shotFeed{dir: dir, since: since, seen: make(map[string]time.Time), emit: emit}
 	var w *fsnotify.Watcher
 	var events <-chan fsnotify.Event
 	var failures <-chan error
@@ -121,6 +135,9 @@ func watchFrom(ctx context.Context, dir string, since time.Time, emit func(strin
 		if err == nil {
 			err = f.scan()
 		}
+		if report != nil {
+			report(FolderCheck{FolderState: fileState(err), Scanned: time.Now().UnixMilli(), LatestFile: f.latest, Watching: w != nil})
+		}
 		switch {
 		case err == nil:
 			status("ready")
@@ -152,6 +169,8 @@ func watchFrom(ctx context.Context, dir string, since time.Time, emit func(strin
 			info, err := os.Stat(event.Name)
 			if err == nil && !info.IsDir() {
 				f.record(filepath.Base(event.Name), info.ModTime(), true)
+			} else if err != nil && !os.IsNotExist(err) {
+				emit("invalid", pngFailure{at: time.Now().UnixMilli(), reason: "unreadable"})
 			}
 		}
 	}

@@ -51,6 +51,7 @@ import {
 } from 'lucide-react'
 import { MapView, types, RoutePreview } from './map.jsx'
 import { useOCR, OCRSettings, CombatReport } from './ocr.jsx'
+import { Diagnostics } from './diagnostics.jsx'
 import { shownExits, ocrPreferences } from './ocr.mjs'
 import { raidStats } from './report.mjs'
 import { dashboard, recommendations } from './hq.mjs'
@@ -306,6 +307,7 @@ function App() {
   const [routes, setHistory] = useState([])
   const [loggedRaids, setLogRaids] = useState([])
   const [firstRun, setFirstRun] = useState(0)
+  const [outsideAt, setOutsideAt] = useState(0)
   const [hideEarlier, setHideEarlier] = useStored('hide-earlier-raids', true)
   const [fallback, setFallback] = useStored('default-raid-outcome', 'Killed')
   const fallbackRef = useRef(fallback)
@@ -545,7 +547,9 @@ function App() {
   }
   const receive = (p) => {
     const fix = { ...toFix(p, Date.now()), live: true }
-    if (!fits(fix, locations[mapRef.current]))
+    const inside = fits(fix, locations[mapRef.current])
+    setOutsideAt(inside ? 0 : p.At)
+    if (!inside)
       return message(
         t(
           'Координаты вне выбранной карты. Проверь локацию.',
@@ -1172,6 +1176,14 @@ function App() {
               </button>
             </div>
             <UpdateSettings update={update} raid={!!raid} />
+            {native?.Diagnostics && (
+              <Diagnostics
+                app={native}
+                version={update.version}
+                outsideAt={outsideAt}
+                folder={status.Folder}
+              />
+            )}
             {native?.ConfigureOCR && (
               <OCRSettings value={recognition} change={setRecognition} status={ocr} />
             )}

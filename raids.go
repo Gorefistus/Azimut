@@ -91,6 +91,8 @@ type Raid struct {
 	Points        []Fix
 }
 type journal struct {
+	badStart         bool
+	endReason        string
 	pending          string
 	raids            []*Raid
 	modes            []modeChange
@@ -192,6 +194,9 @@ func (j *journal) line(s string) {
 	ts, _, _ := strings.Cut(s, "|")
 	tm, err := time.ParseInLocation("2006-01-02 15:04:05", ts, time.Local)
 	if err != nil {
+		if key == "GameStarted" {
+			j.badStart = true
+		}
 		return
 	}
 	at := tm.UnixMilli()
@@ -210,6 +215,9 @@ func (j *journal) line(s string) {
 				mode = ""
 			}
 			if j.modeAt(at) != mode {
+				if j.active() != nil {
+					j.endReason = "Session"
+				}
 				j.finish(at)
 				j.mainProfile = ""
 			}
@@ -239,6 +247,7 @@ func (j *journal) line(s string) {
 			j.pending = k
 		}
 	case "GameStarted":
+		j.badStart = false
 		if j.pending == "" && j.active() != nil {
 			return
 		}
@@ -248,6 +257,7 @@ func (j *journal) line(s string) {
 		}
 		run := &Raid{Map: mapID, Start: at, Mode: j.modeAt(at), Side: j.pendingSide, lobbySince: j.lobbySince}
 		j.finish(at)
+		j.endReason = ""
 		j.profilePrepared, j.resultsLoaded, j.menuAt = false, false, 0
 		j.raids = append(j.raids, run)
 	default:
@@ -259,6 +269,9 @@ func (j *journal) line(s string) {
 			if id := profileID(msg); id != "" {
 				j.mainProfile = id
 			}
+		}
+		if j.active() != nil {
+			j.endReason = key
 		}
 		j.finish(at)
 	}
@@ -346,6 +359,8 @@ func logsRoot(dir string) string {
 }
 
 type tracker struct {
+	diag              TrackingDiagnostics
+	report            func(*TrackingDiagnostics)
 	discoverLogs      func() string
 	nextDiscovery     time.Time
 	legacyStore       string
@@ -529,7 +544,9 @@ func (t *tracker) restoreShots(runs []*Raid) {
 			continue
 		}
 		if p, err := parsePosition(file.Name()); err == nil {
-			addFix(r, Fix{p, at})
+			if addFix(r, Fix{p, at}) && at == t.diag.PNGAt && (t.diag.PNGResult == "noRaid" || t.diag.PNGResult == "manual") {
+				t.diag.PNGResult = "recovered"
+			}
 		}
 	}
 	for _, r := range runs {
@@ -710,17 +727,21 @@ func first19(s string) string {
 }
 
 func (t *tracker) tick() {
-	if err := t.poll(time.Now().UnixMilli()); err != nil {
+	err := t.poll(time.Now().UnixMilli())
+	if err != nil {
+		t.currentSession = false
 		if os.IsNotExist(err) {
 			t.status("missing")
 		} else {
 			t.status("error")
 		}
 	}
+	t.checkLog(err)
 }
 
 func (t *tracker) run(ctx context.Context) {
 	started := time.Now()
+	t.diag.Since = started.UnixMilli()
 	t.load()
 	t.tick()
 	if t.log.active() == nil {
@@ -736,7 +757,7 @@ func (t *tracker) run(ctx context.Context) {
 		plan  shotCleanup
 	}
 	queue := make(chan event, 32)
-	go watchFrom(ctx, t.shots, started, func(k string, v any) {
+	enqueue := func(k string, v any) {
 		var plan shotCleanup
 		if k == "shot" {
 			plan = t.prepareCleanup(v.(screenshot))
@@ -745,7 +766,8 @@ func (t *tracker) run(ctx context.Context) {
 		case queue <- event{k, v, plan}:
 		case <-ctx.Done():
 		}
-	})
+	}
+	go watchFrom(ctx, t.shots, started, enqueue, func(check FolderCheck) { enqueue("folderCheck", check) })
 	// Windows can hold a PNG open or block in the Recycle Bin. Keep log
 	// reads independent and only enqueue files after a successful save.
 	cleanup := make(chan event, 16)
@@ -769,6 +791,10 @@ func (t *tracker) run(ctx context.Context) {
 	watching := false
 	t.emit("nextInsert", int64(0))
 	for {
+		if t.report != nil {
+			d := t.snapshot()
+			t.report(&d)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -786,6 +812,17 @@ func (t *tracker) run(ctx context.Context) {
 			// Re-read the end markers immediately before dispatch.
 			t.tick()
 		case e := <-queue:
+			if e.key == "folderCheck" {
+				t.diag.FolderCheck = e.value.(FolderCheck)
+				continue
+			}
+			if failure, ok := e.value.(pngFailure); ok {
+				t.diag.PNGAt, t.diag.PNGResult = failure.at, failure.reason
+				if failure.message != "" {
+					t.emit("invalid", failure.message)
+				}
+				continue
+			}
 			if e.key != "shot" {
 				t.emit(e.key, e.value)
 				if e.key != "status" {
@@ -799,26 +836,7 @@ func (t *tracker) run(ctx context.Context) {
 			}
 			t.tick()
 			shot := e.value.(screenshot)
-			fix := shot.Fix
-			saved := false
-			if r := t.log.active(); r != nil {
-				if fix.At < r.Start {
-					continue
-				}
-				if r.Map == "unknown" {
-					t.emit("invalid", "Неизвестная локация в логе EFT")
-					continue
-				}
-				if !addFix(r, fix) {
-					continue
-				}
-				t.history[r.Start] = r
-				saved = t.publish()
-			} else if t.state == "ready" {
-				continue
-			}
-			t.emit("shot", fix.Position)
-			if saved && e.plan.mode != "" {
+			if t.handleShot(shot) && e.plan.mode != "" {
 				select {
 				case cleanup <- e:
 				default:

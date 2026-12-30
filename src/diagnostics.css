@@ -1,0 +1,79 @@
+.diagnostics {
+  background: #101719;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.diagnostics[open] {
+  padding: 0 12px 12px;
+}
+.diagnostics summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--amber);
+  font-weight: 600;
+  padding: 11px 12px;
+  cursor: pointer;
+}
+.diagnostics summary svg:last-child {
+  margin-left: auto;
+  color: var(--soft);
+}
+.diagnostics[open] summary {
+  margin: 0 -12px;
+}
+.diagnostics[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.diagnostics section {
+  border-top: 1px solid var(--edge);
+  padding: 11px 0;
+  user-select: text;
+}
+.diagnostics h4,
+.diagnostics dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.diagnostics h4 span,
+.diagnostics dt {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 400;
+}
+.diagnostics dl {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.diagnostics dd {
+  text-align: right;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.diagnostics code {
+  display: block;
+  background: #ffffff08;
+  border-radius: 4px;
+  padding: 5px 7px;
+  margin-top: 7px;
+  font:
+    11px/1.45 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.diagnostics p {
+  margin: 5px 0 0;
+}
+.diagnostics .good {
+  color: #81dfbc;
+}
+.diagnostics .notice {
+  color: #efbf82;
+}

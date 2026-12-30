@@ -71,7 +71,7 @@ func TestLiveMissedNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 	var seen []string
-	f := shotFeed{dir, time.Now(), make(map[string]time.Time), func(k string, v any) {
+	f := shotFeed{dir: dir, since: time.Now(), seen: make(map[string]time.Time), emit: func(k string, v any) {
 		if k == "shot" {
 			seen = append(seen, v.(screenshot).name)
 		}

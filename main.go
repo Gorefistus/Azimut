@@ -25,6 +25,7 @@ import (
 var assets embed.FS
 
 type App struct {
+	diagnostics    atomic.Pointer[TrackingDiagnostics]
 	ocrSettings    atomic.Pointer[ocrOptions]
 	ocrTarget      atomic.Pointer[ocrWindow]
 	ocrResults     chan OCRResult
@@ -239,10 +240,12 @@ func (a *App) restart() {
 	runtime.EventsEmit(a.ctx, "insertInterval", a.interval())
 	runtime.EventsEmit(a.ctx, "firstRun", a.firstRun)
 	a.ocrTarget.Store(nil)
+	a.diagnostics.Store(nil)
 	a.ocrResults = make(chan OCRResult, 16)
 	t := &tracker{ocrResults: a.ocrResults, dir: a.logs, shots: a.folder, store: filepath.Join(filepath.Dir(a.config), "routes-ocr.json"), legacyStore: filepath.Join(filepath.Dir(a.config), "routes.json"), cleanup: a.cleanupMode,
 		autoEnabled: a.canAutoInsert, pressInsert: sendGameInsert, interval: a.interval,
 		stopOCR: func() { a.ocrTarget.Store(nil) },
+		report:  a.diagnostics.Store,
 		emit: func(key string, value any) {
 			if ctx.Err() == nil {
 				a.observeRaid(key, value)
