@@ -1,4 +1,4 @@
-import { catalog } from './quest-locale.mjs'
+import { catalog, kit } from './quest-locale.mjs'
 import { lang, t } from './i18n.mjs'
 import { localizePoints } from './map-locale.mjs'
 export const modes = {
@@ -12,7 +12,6 @@ export const states = {
   done: t('Выполнен', 'Completed'),
   failed: t('Провален', 'Failed'),
 }
-const known = new Set(catalog.map((q) => q.id))
 // Keep the boundary with the saved statuses even when EFT rotates its logs.
 export function startSeason(book, at) {
   if (!Number.isFinite(at) || at <= (book.seasonStart || 0)) return book
@@ -40,7 +39,8 @@ export function mergeChanges(book, changes) {
   }
   return next
 }
-export function questsFor(profile, map) {
+export function questsFor(profile, map, progress = {}, data = { catalog, kit }) {
+  const known = new Set(data.catalog.map((q) => q.id))
   const missing = Object.keys(profile || {})
     .filter((id) => !known.has(id))
     .map((id) => ({
@@ -49,15 +49,34 @@ export function questsFor(profile, map) {
       objectives: [],
       missing: true,
     }))
-  return [...catalog, ...missing].map((q) => {
+  return [...data.catalog, ...missing].map((q) => {
     const record = profile?.[q.id]
-    const targets = q.objectives.flatMap(({ hint, points }) =>
-      points
-        .filter((p) => p.map === map)
-        .map((p) => ({ ...p, hint, title: q.title, type: 'quest', id: q.id })),
+    const objectives = q.objectives.map((o) => {
+      const count = Number.isSafeInteger(o.count) && o.count > 0 ? o.count : 1
+      const value = o.id && record?.status === 'active' ? progress[q.id + ':' + o.id] : 0
+      const done = Number.isSafeInteger(value) ? Math.min(count, Math.max(0, value)) : 0
+      return { ...o, count, progress: done, complete: done === count }
+    })
+    const targets = objectives.flatMap(({ id, hint, points, count, progress, complete }) =>
+      complete
+        ? []
+        : points
+            .filter((p) => p.map === map)
+            .map((p) => ({
+              ...p,
+              hint,
+              title: q.title,
+              type: 'quest',
+              id: q.id,
+              objectiveId: id,
+              count,
+              progress,
+            })),
     )
     return {
       ...q,
+      kit: data.kit[q.id] || null,
+      objectives,
       targets,
       status: record?.status || 'none',
       at: record?.at || 0,
@@ -215,7 +234,8 @@ export function withCallouts(base, id) {
       if (!title || title === p.title) return p
       return { ...p, title, hint: p.title }
     })
-  for (const [title, x, z, hint] of extras[id] || []) result.push({ title, type: 'label', x, y: 0, z, hint })
+  for (const [title, x, z, hint] of extras[id] || [])
+    result.push({ title, type: 'label', x, y: 0, z, hint })
   return localizePoints(result, id)
 }
 export function nearest(points, position) {

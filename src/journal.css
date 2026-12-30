@@ -135,6 +135,11 @@
 .qMeta {
   padding-left: 20px;
   min-height: 24px;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.objectiveTotal {
+  font-variant-numeric: tabular-nums;
 }
 .qMeta button,
 .objectives button,
@@ -155,10 +160,88 @@
 .objectives p {
   font-size: 13px;
   color: #dfe6e4;
-  margin-top: 8px;
+  margin: 0 0 3px;
+  overflow-wrap: anywhere;
 }
 .objectives small {
   color: var(--soft);
+}
+.objectiveRow {
+  padding: 8px 0 5px;
+}
+.objectiveRow + .objectiveRow {
+  border-top: 1px solid #ffffff0f;
+}
+.objectiveRow.complete p {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+.objectiveProgress,
+.objectiveCount {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+}
+.objectiveProgress {
+  margin-top: 4px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.objectiveProgress button {
+  font-size: 12px;
+  gap: 6px;
+  padding: 0 4px;
+  min-height: 26px;
+  color: var(--soft);
+}
+.objectiveProgress .objectiveCheck {
+  padding-left: 0;
+}
+.objectiveCheck i {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  background: #101718;
+  border: 1px solid #5b6868;
+  border-radius: 4px;
+}
+.objectiveCheck[aria-checked='mixed'] i {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.objectiveProgress.complete button {
+  color: #76ddba;
+}
+.objectiveProgress.complete i {
+  color: #14201d;
+  border-color: #76ddba;
+  background: #76ddba;
+}
+.objectiveCount button {
+  width: 26px;
+  background: #ffffff0a;
+  color: var(--amber);
+}
+.objectiveCount input {
+  background: #121819;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 3px 4px;
+  text-align: center;
+  color: white;
+  font-size: 13px;
+  appearance: textfield;
+}
+.objectiveCount input:focus {
+  border-color: var(--amber);
+}
+.objectiveCount input::-webkit-inner-spin-button,
+.objectiveCount input::-webkit-outer-spin-button {
+  appearance: none;
 }
 .nearby {
   position: absolute;

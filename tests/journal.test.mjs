@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mergeChanges, questsFor, withCallouts, nearest, startSeason } from '../src/journal.mjs'
 import { locations } from '../src/geo.mjs'
-import catalog from '../src/quests.json' with { type: 'json' }
+import { catalog } from '../src/quest-locale.mjs'
 import customs from '../src/points.json' with { type: 'json' }
 import maps from '../src/other-points.json' with { type: 'json' }
 test('an older log cannot reset a manual decision or leak across profiles', () => {

@@ -37,19 +37,20 @@
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.3.3
+## What's new in 1.4.0
 
-**Azimut can recover a raid when EFT skips `GameStarted`.** It checks for `TRACE-NetworkGameCreate 6` and can open a provisional map after `GameSpawned` and `GameStarting`. Automatic screenshots stay paused during a provisional start.
+**Each profile now uses its own quest catalog.** Azimut ships with separate PvP, PvE and seasonal PvP data. **Settings → Quest catalogs** shows the count and date for each profile. Automatic updates from tarkov.dev run daily by default. You can also refresh all three manually. If an update fails, the last working catalog stays available offline.
 
-**Already in a raid?** Take a fresh screenshot using EFT's own key. If the log identifies the map and the coordinates fit, Azimut can start tracking and save that first point. Open **Settings → Diagnostics** to see **Detected by**, confirmation details and the last PNG result.
+**Mark individual objectives** in the journal or click a yellow flag on the map. Mark two of the three fuel stashes on Woods and HQ will show one remaining MS2000 marker. Finished pins disappear and shared keys stay on your list until the last relevant objective is done. Progress is manual and saved separately for each profile. [How objective tracking works](docs/guide.md#objective-progress)
 
-Use **Copy diagnostics** to share a text summary. It excludes paths, filenames, coordinates, screenshots and raw log lines. Nothing is sent automatically. [How to read the report](docs/guide.md#live-tracking-recovery)
-
-<img src="docs/images/diagnostics.png" width="306" alt="Diagnostics showing a Customs raid detected by TRACE-NetworkGameCreate 6 and a saved route point">
+| Objective progress | Quest catalogs |
+| :---: | :---: |
+| <img src="docs/images/progress.png" width="348" alt="Two of three fuel stashes marked on Woods"> | <img src="docs/images/catalogs.png" width="306" alt="Quest counts and dates by mode with the daily refresh setting"> |
 
 ## Tracking and history
 
 - **Live tracking recovery.** Azimut checks for missed PNGs every two seconds, catches up when the raid start arrives late and follows new EFT log sessions. Screenshot cleanup runs independently of log reading.
+- **Missing start marker?** Take a fresh EFT screenshot. When the current log identifies the map, Azimut can start tracking from that point. [Settings → Diagnostics](docs/guide.md#live-tracking-recovery) shows which event triggered tracking and why a screenshot was skipped.
 - **History starts at first launch.** By default, earlier raids are excluded from History, HQ stats and the heatmap. Turn off **Settings → Hide raids before first launch** to see them again. Existing installations use the profile folder's creation time as an estimate. [How the filter works](docs/guide.md#history)
 
 ## Live OCR and screenshot timing
@@ -91,7 +92,7 @@ Azimut tracks **PvE, PvP and seasonal PvP** separately. By default, it detects y
 
 ## Privacy and game rules
 
-Your routes and settings stay on your PC. Azimut reads EFT settings, game logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. With OCR enabled, Azimut reads text from the game window locally. It never uploads screenshots, captured frames or coordinates and never reads game memory. Update checks go to GitHub. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
+Your routes and settings stay on your PC. Azimut reads EFT settings, game logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. With OCR enabled, Azimut reads text from the game window locally. It never uploads screenshots, captured frames or coordinates and never reads game memory. App update checks go to GitHub. Quest updates download public catalogs from tarkov.dev. Your quest progress stays local. There is no telemetry. [Local data and storage](docs/guide.md#local-data)
 
 > [!WARNING]
 > **Automatic Insert is off by default.** Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. On Steam, take screenshots manually.
@@ -117,5 +118,5 @@ The script installs dependencies, compiles the OCR helper, runs the tests and bu
 - [Third-party libraries and components](public/THIRD-PARTY.txt).
 - [Vector maps](https://github.com/the-hideout/tarkov-dev-svg-maps) by Shebuka and The Hideout contributors. Azimut changes the colors, rotation and floor display. The maps and these changes are available under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) for noncommercial use only. The authors prohibit use in cheats. See the [license](public/map-license.txt) and [authors' terms](public/map-terms.txt).
 - [Map bounds and floors](https://github.com/the-hideout/tarkov-dev/blob/main/src/data/maps.json) by tarkov.dev under the [MIT license](public/data-license.txt). Raster plans for The Lab, The Labyrinth and Icebreaker come from [tarkov.dev](https://tarkov.dev/).
-- The [tarkov.dev API](https://tarkov.dev/api) provides extracts, locks, containers, landmarks and quests from the regular dataset. All three modes use the same objective data. Azimut adds community callouts. Landmark coordinates are approximate.
+- The [tarkov.dev API](https://tarkov.dev/api) provides mode-specific quest data for [PvP](https://json.tarkov.dev/regular/tasks), [PvE](https://json.tarkov.dev/pve/tasks) and [seasonal PvP](https://json.tarkov.dev/pvp-season/tasks). Map reference data, lock positions and general item names use the bundled regular dataset. Azimut adds community callouts. Landmark coordinates are approximate.
 - [Tarkov Monitor](https://github.com/the-hideout/TarkovMonitor) and [TarkMap](https://github.com/kidkoala1/TarkMap) served as references for screenshot filename formats.

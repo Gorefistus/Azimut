@@ -1,6 +1,8 @@
 import { t, locale } from './i18n.mjs'
 import { secondaryLabels } from './map-locale.mjs'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { ObjectiveProgress } from './journal.jsx'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
 import {
@@ -281,7 +283,8 @@ function popup(entries, location, extracts) {
     const status = extracts?.state(p)
     if (status) {
       meta.textContent += ' · ' + extractStates[status]
-      if (status !== 'listed') meta.style.color = status === 'possible' ? 'var(--amber)' : 'var(--soft)'
+      if (status !== 'listed')
+        meta.style.color = status === 'possible' ? 'var(--amber)' : 'var(--soft)'
     }
     const title = document.createElement('b')
     title.textContent = p.title
@@ -307,14 +310,16 @@ function layoutExitLabels(map) {
   if (nearbyPanel) occupied.push(nearbyPanel.getBoundingClientRect())
   const summary = root.parentElement.querySelector('.extractsLive summary')
   if (summary) occupied.push(summary.getBoundingClientRect())
-  for (const goal of root.querySelectorAll('.point.quest')) occupied.push(goal.getBoundingClientRect())
+  for (const goal of root.querySelectorAll('.point.quest'))
+    occupied.push(goal.getBoundingClientRect())
   occupied.push(root.parentElement.querySelector('.mapBtns').getBoundingClientRect())
   const intersects = (a, b) =>
     a.left < b.right + 3 && a.right > b.left - 3 && a.top < b.bottom + 3 && a.bottom > b.top - 3
   for (const { label, pin, box } of pins.sort((a, b) => a.pin.top - b.pin.top)) {
     const center = pin.left + pin.width / 2
     const top = pin.bottom + 3
-    if (center < view.left || center > view.right || top < view.top || pin.top > view.bottom) continue
+    if (center < view.left || center > view.right || top < view.top || pin.top > view.bottom)
+      continue
     const offsets = [0]
     for (let dx = 4; dx <= box.width / 2 + 44; dx += 4) offsets.push(-dx, dx)
     let y = top
@@ -356,7 +361,18 @@ function layoutExitLabels(map) {
     if (!hidden) occupied.push(rect)
   }
 }
-function drawPoints(map, layer, filters, floor, side, points, location, nearby, extracts) {
+function drawPoints(
+  map,
+  layer,
+  filters,
+  floor,
+  side,
+  points,
+  location,
+  nearby,
+  extracts,
+  openGoals,
+) {
   layer.clearLayers()
   const scale = map.getZoomScale(map.getZoom(), 0)
   const visible = points.filter(
@@ -425,15 +441,19 @@ function drawPoints(map, layer, filters, floor, side, points, location, nearby, 
         .join(' · '),
       zIndexOffset: isExit ? 500 : p.type === 'quest' ? 900 : 0,
     })
-    marker.bindPopup(() => popup(entries, location, extracts), {
-      maxWidth: 280,
-      minWidth: 195,
-      autoPanPadding: [75, 88],
-    })
+    if (p.type === 'quest') marker.on('click', () => openGoals(entries))
+    else
+      marker.bindPopup(() => popup(entries, location, extracts), {
+        maxWidth: 280,
+        minWidth: 195,
+        autoPanPadding: [75, 88],
+      })
     marker.addTo(layer)
   }
 }
 export function MapView({
+  onProgress,
+  profileKey,
   liveExits,
   onChooseExit,
   heatPoints,
@@ -460,6 +480,40 @@ export function MapView({
   const snapshot = filters.exit && !onSeek && !heatPoints ? liveExits : null
   const extracts = useMemo(() => matchRaidExits(points, side, snapshot), [points, side, snapshot])
   const selectedPopup = useRef(null)
+  // Keep the popup independent of Leaflet's marker layer. Changing a count
+  // redraws the layer, but the popup stays open until its last goal is done.
+  const [goals, setGoals] = useState(null)
+  function openGoals(entries) {
+    const node = document.createElement('div')
+    const target = L.popup({ minWidth: 214, maxWidth: 282, autoPanPadding: [75, 88] })
+      .setLatLng(latlng(entries[0]))
+      .setContent(node)
+      .on('remove', () => setGoals((old) => (old?.target === target ? null : old)))
+      .openOn(api.current.map)
+    setGoals({ entries, node, target, profileKey })
+    return target
+  }
+  const shownGoals = useMemo(() => {
+    if (!goals || !filters.quest || goals.profileKey !== profileKey) return []
+    return goals.entries
+      .map((entry) =>
+        points.find(
+          (p) =>
+            p.type === 'quest' &&
+            p.id === entry.id &&
+            p.objectiveId === entry.objectiveId &&
+            p.x === entry.x &&
+            p.z === entry.z &&
+            p.y === entry.y,
+        ),
+      )
+      .filter(Boolean)
+  }, [goals, points, filters.quest, profileKey])
+  useLayoutEffect(() => {
+    if (!goals) return
+    if (shownGoals.length) goals.target.update()
+    else goals.target.remove()
+  }, [shownGoals])
   useEffect(() => {
     const map = L.map(ref.current, {
       crs: L.CRS.Simple,
@@ -519,7 +573,7 @@ export function MapView({
   useEffect(() => {
     const { map, ground, markers } = api.current
     ground(floor)
-    drawPoints(map, markers, filters, floor, side, points, location, nearby, extracts)
+    drawPoints(map, markers, filters, floor, side, points, location, nearby, extracts, openGoals)
     layoutExitLabels(map)
   }, [zoom, filters, side, floor, size, points, nearby, extracts])
   useEffect(() => {
@@ -542,7 +596,9 @@ export function MapView({
     if (!position) return
     if (filters.path && route.length > 1) {
       const line = route.map(latlng)
-      L.polyline(line, { weight: 5, color: '#121715', opacity: 0.8, interactive: false }).addTo(track)
+      L.polyline(line, { weight: 5, color: '#121715', opacity: 0.8, interactive: false }).addTo(
+        track,
+      )
       if (current < line.length - 1)
         L.polyline(line.slice(current), {
           weight: 2.4,
@@ -599,7 +655,8 @@ export function MapView({
     }).addTo(track)
   }, [route, current, filters.path, stale])
   useEffect(() => {
-    if (position && follow) api.current.map.panTo(latlng(position), { animate: true, duration: 0.25 })
+    if (position && follow)
+      api.current.map.panTo(latlng(position), { animate: true, duration: 0.25 })
     else if (position && onSeek)
       api.current.map.panInside(latlng(position), {
         paddingTopLeft: [55, 80],
@@ -611,6 +668,13 @@ export function MapView({
     if (!selected) return
     const { map, focus } = api.current
     focus(selected)
+    if (
+      selected.type === 'quest' &&
+      points.some((p) => p.id === selected.id && p.objectiveId === selected.objectiveId)
+    ) {
+      const target = openGoals([selected])
+      return () => target.remove()
+    }
     const target = L.popup({ maxWidth: 280, minWidth: 200, autoPanPadding: [75, 88] })
       .setLatLng(latlng(selected))
       .setContent(popup([selected], location, extracts))
@@ -627,10 +691,28 @@ export function MapView({
       selectedPopup.current.setContent(popup([selected], location, extracts))
   }, [extracts])
   const scale = 2 ** zoom
-  const metres = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].filter((d) => d * scale <= 122).at(-1)
+  const metres = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000]
+    .filter((d) => d * scale <= 122)
+    .at(-1)
   return (
     <>
       <div className="map" ref={ref} />
+      {goals &&
+        createPortal(
+          <div className="descriptions questPopup">
+            {shownGoals.map((p, index) => (
+              <div key={index}>
+                <small style={{ color: types.quest[2] }}>
+                  {types.quest[0]} · {floorLabel(p, location)}
+                </small>
+                <b>{p.title}</b>
+                <span>{p.hint}</span>
+                <ObjectiveProgress {...p} questId={p.id} onProgress={onProgress} />
+              </div>
+            ))}
+          </div>,
+          goals.node,
+        )}
       {extracts && <RaidExits data={extracts} choose={onChooseExit} />}
       <div className="mapBtns surface">
         <button title={t('Приблизить', 'Zoom in')} onClick={() => api.current.map.zoomIn(0.7)}>

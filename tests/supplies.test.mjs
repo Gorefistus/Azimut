@@ -2,17 +2,24 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { questsFor } from '../src/journal.mjs'
 import { locations } from '../src/geo.mjs'
-import { supplies, details, collected, adjustItems, proximity } from '../src/supplies.mjs'
+import { builtIn } from '../src/quest-locale.mjs'
+import { supplies, collected, adjustItems, proximity } from '../src/supplies.mjs'
 const quests = questsFor({}, 'customs')
 const active = (title) => ({ ...quests.find((q) => q.title === title), status: 'active' })
 test('Kappa and Collector use the same quests as the main journal', () => {
-  const required = quests.filter((q) => details(q.id)?.kappa)
-  assert.equal(required.length, 11)
-  assert.equal(required.filter((q) => details(q.id).collector).length, 1)
-  const collection = supplies(quests, true)
-  assert.equal(collection.items.length, 44)
-  assert.ok(collection.items.every((r) => r.fir))
-  assert.equal(supplies(quests).items.length, 0)
+  for (const mode of ['Regular', 'Pve', 'PvpSeason']) {
+    const data = builtIn(mode)
+    const journal = questsFor({}, 'customs', {}, data)
+    const required = journal.filter((q) => q.kit?.kappa)
+    assert.ok(required.length > 0)
+    assert.equal(required.length, Object.values(data.kit).filter((entry) => entry.kappa).length)
+    const collectors = journal.filter((q) => q.kit?.collector)
+    assert.equal(collectors.length, 1)
+    const collection = supplies(journal, true)
+    assert.equal(collection.items.length, new Set(collectors[0].kit.needs.map((n) => n.code)).size)
+    assert.ok(collection.items.length > 0 && collection.items.every((r) => r.fir))
+    assert.equal(supplies(journal).items.length, 0)
+  }
 })
 test('packing list includes raid supplies and ignores handovers, pickups and weapon builds', () => {
   const quest = active('Мелочь, а приятно')
@@ -29,24 +36,29 @@ test('packing list includes raid supplies and ignores handovers, pickups and wea
   assert.equal(w.items.length, 0)
   assert.equal(w.keys[0].locks[0].title, 'Ключ от спецтехники')
   assert.equal(
-    supplies([active('Санэпиднадзор. Часть 2'), active('Коллекционер'), active('Оружейник. АКС-74У')])
-      .items.length,
+    supplies([
+      active('Санэпиднадзор. Часть 2'),
+      active('Коллекционер'),
+      active('Оружейник. АКС-74У'),
+    ]).items.length,
     0,
   )
   const delivery = supplies([active('Посылка из прошлого')]).items
   assert.equal(delivery.length, 1)
   assert.equal(delivery[0].map, 'factory')
   assert.ok(
-    !supplies([active('Клуб по интересам')]).items.some((r) => r.title.startsWith('Крышка ствольной')),
+    !supplies([active('Клуб по интересам')]).items.some((r) =>
+      r.title.startsWith('Крышка ствольной'),
+    ),
   )
 })
-test('keys with alternatives stay grouped, locks have coordinates and known maps', () => {
+test('keys with alternatives stay grouped, with a known map and valid pins when available', () => {
   const all = supplies(quests.map((q) => ({ ...q, status: 'active' })))
   assert.ok(all.keys.some((k) => k.locks.length > 1))
   for (const key of all.keys) {
     assert.ok(locations[key.map])
     for (const lock of key.locks)
-      assert.ok(lock.points.length && lock.points.every((p) => Number.isFinite(p.x + p.y + p.z)))
+      assert.ok(lock.title && lock.points.every((p) => Number.isFinite(p.x + p.y + p.z)))
   }
   assert.ok(
     all.items.every(

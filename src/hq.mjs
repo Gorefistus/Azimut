@@ -2,12 +2,12 @@ import { t, locale } from './i18n.mjs'
 import { outcomeOf } from './outcomes.mjs'
 import { locations } from './geo.mjs'
 import { routeLength } from './report.mjs'
-import { supplies, details } from './supplies.mjs'
+import { supplies, remainingKit } from './supplies.mjs'
 
 // Some tasks identify the destination for a lock or stash without an exact pin.
 export function questMaps(q) {
-  const maps = new Set(q.objectives.flatMap((o) => o.points.map((p) => p.map)))
-  const kit = details(q.id)
+  const maps = new Set(q.objectives.flatMap((o) => (o.complete ? [] : o.points.map((p) => p.map))))
+  const kit = remainingKit(q)
   if (kit && !kit.collector) {
     for (const n of kit.needs) if (n.map) maps.add(n.map)
     for (const k of kit.keys) maps.add(k.map)

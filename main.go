@@ -25,6 +25,7 @@ import (
 var assets embed.FS
 
 type App struct {
+	questCatalogs  questCatalogStore
 	diagnostics    atomic.Pointer[TrackingDiagnostics]
 	ocrSettings    atomic.Pointer[ocrOptions]
 	ocrTarget      atomic.Pointer[ocrWindow]

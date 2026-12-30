@@ -1,42 +1,38 @@
-import { lang, locale } from './i18n.mjs'
-import original from './quests.json' with { type: 'json' }
-import equipment from './quest-kit.json' with { type: 'json' }
-import en from './quest-en.json' with { type: 'json' }
+import { lang } from './i18n.mjs'
+import { bundled } from './quest-data/bundled.mjs'
+import { transform } from './quest-data/transform.mjs'
+export { bundledDate } from './quest-data/bundled.mjs'
 
-function englishQuest(q) {
-  const [title, ...hints] = en.quests[q.id]
-  return {
-    ...q,
-    title,
-    objectives: q.objectives.map((o, index) => ({ ...o, hint: hints[index] })),
-  }
+export function builtIn(mode) {
+  return bundled(mode, lang)
 }
 
-function englishKit(entry) {
-  return {
-    ...entry,
-    keys: entry.keys.map((group) => ({
-      ...group,
-      locks: group.locks.map((lock) => ({ ...lock, title: en.names[lock.id] })),
-    })),
-    needs: entry.needs.map((need) => {
-      // The Russian list of options is alphabetized independently of the IDs.
-      const names = need.code.split('+').map((id) => en.names[id])
-      if (!need.options) return { ...need, title: names.join(' / ') }
-      return {
-        ...need,
-        title: en.alternatives[need.title],
-        options: names.sort((a, b) => a.localeCompare(b, locale)),
-      }
-    }),
-  }
-}
+// Keep the default for callers with no selected profile (including previews).
+export const { catalog, kit } = builtIn('Regular')
 
-export const catalog =
-  lang === 'ru'
-    ? original
-    : original.map(englishQuest).sort((a, b) => a.title.localeCompare(b.title, locale))
-export const kit =
-  lang === 'ru'
-    ? equipment
-    : Object.fromEntries(Object.entries(equipment).map(([id, entry]) => [id, englishKit(entry)]))
+export function decodeCatalog(snapshot, mode) {
+  if (
+    snapshot?.Mode !== mode ||
+    !Number.isSafeInteger(snapshot.UpdatedAt) ||
+    snapshot.UpdatedAt <= 0
+  )
+    throw new Error('Invalid catalog metadata')
+  const raw = {
+    tasks: JSON.parse(snapshot.Tasks),
+    ru: JSON.parse(snapshot.Ru),
+    en: JSON.parse(snapshot.En),
+  }
+  // A truncated list or a translation file for the wrong content must not
+  // replace a working cache. Allow isolated missing translations upstream.
+  const quests = Object.values(raw.tasks.tasks)
+  if (quests.length < builtIn(mode).catalog.length / 2) throw new Error('Incomplete quest catalog')
+  const keys = quests.flatMap((q) => [q.name, ...q.objectives.map((o) => o.description)])
+  for (const words of [raw.ru, raw.en]) {
+    if (
+      keys.filter((k) => typeof words[k] === 'string' && words[k].trim()).length <
+      0.9 * keys.length
+    )
+      throw new Error('Incomplete quest translations')
+  }
+  return transform(raw, lang)
+}

@@ -18,6 +18,7 @@ import {
   outcomeOf,
 } from './outcomes.mjs'
 import { useUpdates, UpdateSettings, UpdatePrompt } from './update.jsx'
+import { useCatalogs, CatalogSettings } from './catalog-settings.jsx'
 import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -59,7 +60,7 @@ import { Headquarters, HeatPanel } from './hq.jsx'
 import './report.css'
 import { mergeChanges, modes, questsFor, withCallouts, nearest, startSeason } from './journal.mjs'
 import { DisplayOptions, Profile, QuestPanel, Nearby } from './journal.jsx'
-import { proximity } from './supplies.mjs'
+import { consumedPacking, proximity } from './supplies.mjs'
 import otherPoints from './other-points.json'
 import customs from './points.json'
 import { level, normal, fits, locations, floorName } from './geo.mjs'
@@ -296,6 +297,8 @@ function App() {
   const [filters, setFilters] = useStored('layers-v2', initial)
   const [book, setBook] = useStored('quests-v1', {})
   const [packing, setPacking] = useStored('quest-packing-v1', {})
+  const [objectiveProgress, saveObjectives] = useStored('quest-objectives-v1', {})
+  const [autoCatalogs, setAutoCatalogs] = useStored('quest-auto-update', true)
   const [modeChoice, setModeChoice] = useStored('mode-choice', 'auto')
   const [detected, detect] = useState('')
   const [banner, setBanner] = useState(null)
@@ -363,12 +366,33 @@ function App() {
   const [mapId, setMapId] = useState('customs')
   const mapRef = useRef('customs')
   const location = locations[mapId] || locations.customs
-  const mode = raid?.Mode || (modeChoice === 'auto' ? detected : modeChoice) || 'Regular'
+  const preferred = raid?.Mode || (modeChoice === 'auto' ? detected : modeChoice)
+  const mode = Object.hasOwn(modes, preferred) ? preferred : 'Regular'
+  const catalogs = useCatalogs(native, mode, !!raid, autoCatalogs)
   const packingId = mode === 'PvpSeason' ? mode + '-' + (book.seasonStart || 0) : mode
   const marks = packing[packingId] || {}
   const savePacking = (changes) =>
     setPacking((prev) => ({ ...prev, [packingId]: { ...prev[packingId], ...changes } }))
-  const quests = useMemo(() => questsFor(book[mode], mapId), [book, mode, mapId])
+  const progress = objectiveProgress[packingId]
+  const quests = useMemo(
+    () => questsFor(book[mode], mapId, progress, catalogs.data),
+    [book, mode, mapId, progress, catalogs.data],
+  )
+  const onProgress = (questId, objectiveId, value) => {
+    const quest = quests.find((q) => q.id === questId)
+    const objective = quest?.objectives.find((o) => o.id === objectiveId)
+    if (!objective || quest.status !== 'active' || !Number.isSafeInteger(value)) return
+    const next = Math.max(0, Math.min(objective.count, value))
+    const changes = consumedPacking(quest, objectiveId, next, marks, quests)
+    if (Object.keys(changes).length) savePacking(changes)
+    saveObjectives((all) => {
+      const current = { ...all[packingId] }
+      const key = questId + ':' + objectiveId
+      if (next) current[key] = next
+      else delete current[key]
+      return { ...all, [packingId]: current }
+    })
+  }
   const base = useMemo(
     () => withCallouts(mapId === 'customs' ? customs : otherPoints[mapId], mapId),
     [mapId],
@@ -432,7 +456,7 @@ function App() {
     zone.current = new Set()
     setNearQuest(null)
     return () => clearTimeout(proximityTimer.current)
-  }, [raid?.Start, raid?.Side, mode, mapId, filters.questAlerts, filters.questRadius])
+  }, [raid?.Start, raid?.Side, mode, mapId, filters.questAlerts, filters.questRadius, points])
   useEffect(() => {
     if (!position?.live || processed.current === position) return
     processed.current = position
@@ -725,7 +749,11 @@ function App() {
   })
   useEffect(() => {
     if (archive?.Mode && archive.Mode !== mode) reset()
-    if (selected?.type === 'quest' && !points.some((p) => p.id === selected.id)) select(null)
+    if (
+      selected?.type === 'quest' &&
+      !points.some((p) => p.id === selected.id && p.objectiveId === selected.objectiveId)
+    )
+      select(null)
   }, [mode, points])
   const results =
     panel === 'search'
@@ -934,6 +962,8 @@ function App() {
         )}
         <MapView
           key={mapId}
+          onProgress={onProgress}
+          profileKey={packingId}
           heatPoints={heat ? heatPoints : null}
           liveExits={shownExits(ocr.snapshot, raid, mapId, side, archive)}
           onChooseExit={choose}
@@ -1017,7 +1047,8 @@ function App() {
         )}
         {(panel === 'quests' || panel === 'plan') && (
           <QuestPanel
-            key={mode + panel}
+            key={packingId + panel}
+            onProgress={onProgress}
             {...{ marks, raid, home }}
             save={savePacking}
             locate={locateLock}
@@ -1176,6 +1207,13 @@ function App() {
               </button>
             </div>
             <UpdateSettings update={update} raid={!!raid} />
+            <CatalogSettings
+              catalogs={catalogs}
+              mode={mode}
+              automatic={autoCatalogs}
+              setAutomatic={setAutoCatalogs}
+              raid={!!raid}
+            />
             {native?.Diagnostics && (
               <Diagnostics
                 app={native}

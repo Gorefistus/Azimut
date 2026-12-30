@@ -125,11 +125,27 @@ Open **Quests → Journal**. **Active** shows your current quests. **On map** sh
 
 Use the selector on the right to choose **Not started**, **Active**, **Completed** or **Failed**. Older log events leave manual changes in place. A new event for the same quest updates its status. Click **Manual** to restore the status from the logs.
 
-Yellow flags mark objectives for active quests, including action zones and possible item spawns. Azimut tracks whole quests only. The list comes from game notifications and may be incomplete. Quests missing from the catalog appear as **Unknown quest** with a shortened ID.
+Quest statuses come from game notifications and may be incomplete. Quests missing from the current catalog appear as **Unknown quest** with a shortened ID.
+
+### Objective progress
+
+Open an active quest in **Journal** or click a yellow flag on the map. Check an objective when you finish it. For objectives with a quantity, use **+** and **−** or type the number completed. These marks are manual. The log still controls the overall quest status unless you correct it yourself.
+
+For example, after marking two fuel stashes on Woods, check those two objectives in **Small Things, Big Help**. Only the third flag remains, and **Items** and **HQ** now list one MS2000 marker. The remaining count updates even if you leave the raid. A key shared with another unfinished objective stays on the list.
+
+Packing an item leaves the objective open. Recording its use reduces the packed count for the same map. Undo an objective in the journal to bring the pin and requirement back. Check your loadout again if you also need to restore a packed item.
+
+### Quest catalogs
+
+Each mode has a separate offline catalog. **Settings → Quest catalogs** shows the number of quests and the bundled date or last successful check for each mode. Choose **Update all catalogs** between raids to refresh immediately. The selected mode goes first.
+
+**Update daily from tarkov.dev** is on by default. Azimut checks each mode when its last successful check is at least 24 hours old. New downloads wait until you're out of the raid. A failed check leaves the working catalog in place. Azimut can retry after an hour or you can refresh manually. Turning off automatic catalog updates leaves the GitHub app updater unchanged.
+
+Updates include quest names and objectives, required items and keys, and Kappa flags. Map geometry, lock coordinates and the general item dictionary ship with the application. A new key may appear without a lock position or with a shortened item ID. Saved statuses and objective marks use stable IDs and stay separate for each mode and detected season.
 
 ### Kappa
 
-**Kappa** counts the quests marked as required in the catalog and shares their statuses with **Journal**. All modes use the same regular dataset. **The list may be incomplete** and may differ from the game's current requirements.
+**Kappa** counts the quests marked as required in the selected mode's catalog and shares their statuses with **Journal**. **The list may be incomplete** and may differ from the game's current requirements.
 
 Use **Kappa → Collector items** to track items before the quest unlocks. Checking off an item leaves the quest status unchanged. You still need to turn items in through the game.
 
@@ -188,7 +204,7 @@ In HQ, select a location with screenshots and click the expand icon. You can als
 
 ## Local data
 
-Azimut reads the EFT screenshot binding, logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. Live OCR runs locally. Azimut never reads game memory or sends coordinates, screenshots or frames to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. Update checks go only to GitHub. Azimut sends no telemetry.
+Azimut reads the EFT screenshot binding, logs, PNG filenames and file timestamps. Permanent deletion also checks the PNG signature and end marker. Live OCR runs locally. Azimut never reads game memory or sends coordinates, screenshots or frames to a server. With Automatic Insert enabled, Azimut asks Windows for the path and start time of the process that owns the active window. App updates use GitHub. Quest updates download public quest data and English and Russian translations from `json.tarkov.dev`. Azimut sends no telemetry or quest progress.
 
 Azimut stores these files under `%APPDATA%\AzimutCustoms`.
 
@@ -198,12 +214,13 @@ Azimut stores these files under `%APPDATA%\AzimutCustoms`.
 | `routes.json` | Earlier route archive. Azimut imports these routes and leaves the original file untouched. |
 | `insert-interval.json` | Minimum and maximum repeat delay for Automatic Insert |
 | `first-run.txt` | First launch time used by the optional history filter |
+| `quest-catalogs\` | Last working catalog and translations for each game mode |
 | `logs.txt`, `folder.txt` | Paths to the log and screenshot folders |
 | `cleanup.txt`, `auto-insert.txt` | Screenshot cleanup and Automatic Insert preferences |
 
 The bundled OCR helper is unpacked on demand under `%LOCALAPPDATA%\AzimutCustoms\ocr` and checked against the embedded copy before use. You only need to download `Azimut.exe`.
 
-WebView2 stores OCR preferences, filters, language preferences, viewing mode, default and manual raid outcomes and quest statuses locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes-ocr.json` may be your only copy of a route.
+WebView2 stores OCR preferences, filters, language preferences, viewing mode, default and manual raid outcomes, quest statuses, objective progress and packing lists locally. From quest notifications, Azimut saves only the quest ID, status, mode and event time. Once the PNGs are gone, `routes-ocr.json` may be your only copy of a route.
 
 Battlestate Games has not confirmed permission for automated processing of logs and screenshot filenames. See the [EFT license agreement](https://www.escapefromtarkov.com/legals/license_agreement?lang=en).
 

@@ -1,8 +1,17 @@
 import { t } from './i18n.mjs'
 import React, { useMemo, useState } from 'react'
-import { Check, KeyRound, MapPin, Minus, Plus, Package, ShieldCheck, ListChecks } from 'lucide-react'
+import {
+  Check,
+  KeyRound,
+  MapPin,
+  Minus,
+  Plus,
+  Package,
+  ShieldCheck,
+  ListChecks,
+} from 'lucide-react'
 import { locations, normal } from './geo.mjs'
-import { details, supplies, collected, adjustItems } from './supplies.mjs'
+import { supplies, collected, adjustItems } from './supplies.mjs'
 import './supplies.css'
 export function JournalTabs({ tab, setTab }) {
   return (
@@ -22,9 +31,9 @@ export function JournalTabs({ tab, setTab }) {
   )
 }
 export function Kappa({ quests, collection, toggle }) {
-  const required = quests.filter((q) => details(q.id)?.kappa)
+  const required = quests.filter((q) => q.kit?.kappa)
   const done = required.filter((q) => q.status === 'done').length
-  const collector = required.find((q) => details(q.id).collector)
+  const collector = quests.find((q) => q.kit?.collector)
   return (
     <div className="kappaSummary">
       <div>
@@ -33,22 +42,26 @@ export function Kappa({ quests, collection, toggle }) {
           {done} / {required.length}
         </b>
       </div>
-      <progress max={required.length} value={done} />
-      <small>
-        {t(
-          'По справочнику tarkov.dev · «Коллекционер» с ур.',
-          'tarkov.dev · Collector unlocks at level',
-        )}{' '}
-        {details(collector.id).level}
-      </small>
-      <div className="kitOptions">
-        <button aria-pressed={!collection} onClick={() => toggle(false)}>
-          {t('Задания', 'Quests')}
-        </button>
-        <button aria-pressed={collection} onClick={() => toggle(true)}>
-          {t('Вещи коллекционера', 'Collector items')}
-        </button>
-      </div>
+      {required.length > 0 && <progress max={required.length} value={done} />}
+      {collector?.kit.level && (
+        <small>
+          {t(
+            'По справочнику tarkov.dev · «Коллекционер» с ур.',
+            'tarkov.dev · Collector unlocks at level',
+          )}{' '}
+          {collector.kit.level}
+        </small>
+      )}
+      {collector && (
+        <div className="kitOptions">
+          <button aria-pressed={!collection} onClick={() => toggle(false)}>
+            {t('Задания', 'Quests')}
+          </button>
+          <button aria-pressed={collection} onClick={() => toggle(true)}>
+            {t('Вещи коллекционера', 'Collector items')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -137,6 +150,12 @@ function KeyGroup({ row, marks, save, locate, locked }) {
           <div key={k.id}>
             <strong>{k.title}</strong>
             <div className="keyPlaces">
+              {!k.points.length && (
+                <small>
+                  {locations[row.map].title} ·{' '}
+                  {t('Нет координат замка', 'Lock location unavailable')}
+                </small>
+              )}
               {k.points.map((p, i) => (
                 <button
                   key={i}

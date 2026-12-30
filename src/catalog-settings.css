@@ -1,0 +1,57 @@
+.catalogSettings {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  background: #101719;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.catalogSettings summary,
+.catalogSettings label,
+.catalogRow b {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.catalogSettings summary {
+  padding: 11px 12px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--amber);
+}
+.catalogSettings summary svg:last-child,
+.catalogRow b span {
+  margin-left: auto;
+  color: var(--soft);
+}
+.catalogRow {
+  margin: 0 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.catalogRow small {
+  display: block;
+  color: var(--soft);
+  font-size: 12px;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+.catalogRow[aria-current='true'] b,
+.catalogRow small[role] {
+  color: var(--amber);
+}
+.catalogSettings label {
+  margin: 8px 12px 12px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.catalogSettings input {
+  margin: 0;
+  accent-color: var(--amber);
+}
+.catalogSettings button.action {
+  width: calc(100% - 24px);
+  margin: 0 12px 12px;
+  font-size: 13px;
+  justify-content: center;
+}

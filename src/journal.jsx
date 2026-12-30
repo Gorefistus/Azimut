@@ -1,10 +1,19 @@
 import { t, locale } from './i18n.mjs'
 import React, { useState } from 'react'
-import { Flag, MapPin, ChevronDown, X, Check, Navigation, RotateCcw } from 'lucide-react'
+import {
+  Flag,
+  MapPin,
+  ChevronDown,
+  X,
+  Check,
+  Navigation,
+  RotateCcw,
+  Minus,
+  Plus,
+} from 'lucide-react'
 import { locations, normal } from './geo.mjs'
 import { modes, states } from './journal.mjs'
 import { JournalTabs, Kappa, SupplyView } from './supplies.jsx'
-import { details } from './supplies.mjs'
 import { questMaps } from './hq.mjs'
 
 export function Profile({ value, detected, locked, onChange }) {
@@ -62,7 +71,8 @@ export function DisplayOptions({ filters, onToggle }) {
 export function QuestPanel(props) {
   const { mode, quests, seasonStart, close } = props
   const [tab, setTab] = useState('journal')
-  const [collection, toggle] = useState(false)
+  const [listCollector, toggle] = useState(false)
+  const collection = listCollector && quests.some((q) => q.kit?.collector)
   return (
     <aside className="surface questPanel">
       <div className="panelTitle">
@@ -94,24 +104,110 @@ export function QuestPanel(props) {
     </aside>
   )
 }
-function QuestList({ planned, kappa, quests, location, profile, onChange, choose, visible, show }) {
+export function ObjectiveProgress({ questId, objectiveId, count, progress, hint, onProgress }) {
+  if (!objectiveId || !onProgress) return null
+  const complete = progress === count
+  const set = (value) => {
+    if (!Number.isFinite(value)) return
+    const n = Math.min(count, Math.max(0, Math.floor(value)))
+    if (n !== progress) onProgress(questId, objectiveId, n)
+  }
+  const action = complete
+    ? t('Снять отметку', 'Mark incomplete')
+    : t('Отметить выполненной', 'Mark complete')
+  return (
+    <div className={'objectiveProgress' + (complete ? ' complete' : '')}>
+      <button
+        className="objectiveCheck"
+        role="checkbox"
+        aria-checked={complete || (progress > 0 ? 'mixed' : false)}
+        aria-label={action + ' · ' + hint}
+        title={action}
+        onClick={() => set(complete ? 0 : count)}
+      >
+        <i>
+          {complete ? (
+            <Check size={14} strokeWidth={3} />
+          ) : progress > 0 ? (
+            <Minus size={13} />
+          ) : null}
+        </i>
+        {t('Выполнено', 'Completed')}
+      </button>
+      {count > 1 && (
+        <div className="objectiveCount">
+          <button
+            disabled={!progress}
+            aria-label={t('Уменьшить прогресс', 'Decrease progress') + ' · ' + hint}
+            onClick={() => set(progress - 1)}
+          >
+            <Minus size={13} />
+          </button>
+          <input
+            key={progress}
+            type="number"
+            min={0}
+            max={count}
+            defaultValue={progress}
+            style={{ width: Math.max(4, String(count).length + 2) + 'ch' }}
+            aria-label={t('Прогресс цели', 'Objective progress') + ' · ' + hint}
+            onFocus={(e) => e.currentTarget.select()}
+            onBlur={(e) => {
+              const next = e.currentTarget.valueAsNumber
+              e.currentTarget.value = String(progress)
+              set(next)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Escape') {
+                e.stopPropagation()
+                if (e.key === 'Escape') e.currentTarget.value = String(progress)
+                e.currentTarget.blur()
+              }
+            }}
+          />
+          <span>/ {count}</span>
+          <button
+            disabled={complete}
+            aria-label={t('Увеличить прогресс', 'Increase progress') + ' · ' + hint}
+            onClick={() => set(progress + 1)}
+          >
+            <Plus size={13} />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+function QuestList({
+  planned,
+  kappa,
+  quests,
+  location,
+  profile,
+  onChange,
+  onProgress,
+  choose,
+  visible,
+  show,
+}) {
   const [query, search] = useState('')
   const [filter, setFilter] = useState(planned ? 'planned' : 'active')
   const [expanded, expand] = useState('')
   const matches = quests.filter((q) =>
     kappa
-      ? details(q.id)?.kappa
+      ? q.kit?.kappa
       : query.trim()
         ? normal(q.title).includes(normal(query))
         : filter === 'planned'
-          ? q.status === 'active' && questMaps(q).has(location.id)
-          : filter === 'all' || (filter === 'here' ? q.targets.length > 0 : q.status === filter),
+          ? q.status === 'active' && (q.id === expanded || questMaps(q).has(location.id))
+          : filter === 'all' ||
+            (filter === 'here' ? q.id === expanded || q.targets.length > 0 : q.status === filter),
   )
   if (kappa)
     matches.sort(
       (a, b) =>
-        Number(!!details(a.id).collector) - Number(!!details(b.id).collector) ||
-        details(a.id).level - details(b.id).level ||
+        Number(!!a.kit.collector) - Number(!!b.kit.collector) ||
+        (a.kit.level || 0) - (b.kit.level || 0) ||
         a.title.localeCompare(b.title, locale),
     )
   else
@@ -135,6 +231,7 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
               className={'planFocus ' + (filter === 'planned' && !query ? 'gold' : '')}
               onClick={() => {
                 search('')
+                expand('')
                 setFilter('planned')
               }}
             >
@@ -154,6 +251,7 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                 className={!query && filter === key ? 'chosen' : ''}
                 onClick={() => {
                   search('')
+                  expand('')
                   setFilter(key)
                 }}
               >
@@ -196,10 +294,14 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
           return (
             <div key={q.id} className={'questRow ' + q.status}>
               <div className="qTop">
-                <button className="qTitle" aria-expanded={open} onClick={() => expand(open ? '' : q.id)}>
+                <button
+                  className="qTitle"
+                  aria-expanded={open}
+                  onClick={() => expand(open ? '' : q.id)}
+                >
                   <ChevronDown size={14} />
                   <span>{q.title}</span>
-                  {!kappa && details(q.id)?.kappa && (
+                  {!kappa && q.kit?.kappa && (
                     <small className="kappaBadge">{t('Каппа', 'Kappa')}</small>
                   )}
                 </button>
@@ -228,6 +330,12 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                       : t('Нет точек здесь', 'No pins here')}
                   </span>
                 )}
+                {q.status === 'active' && q.objectives.length > 0 && (
+                  <span className="objectiveTotal">
+                    {t('Цели', 'Goals')} · {q.objectives.filter((o) => o.complete).length}/
+                    {q.objectives.length}
+                  </span>
+                )}
                 {q.manual ? (
                   <button
                     title={t('Вернуть статус из логов', 'Restore status from logs')}
@@ -250,8 +358,8 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                       )}
                     </p>
                   )}
-                  {q.objectives.map(({ hint, points }, i) => (
-                    <div key={i}>
+                  {q.objectives.map(({ id, hint, points, count, progress, complete }, i) => (
+                    <div key={id || i} className={'objectiveRow' + (complete ? ' complete' : '')}>
                       <p>{hint}</p>
                       {[...new Set(points.map((p) => p.map))]
                         .filter((id) => id !== location.id)
@@ -259,13 +367,18 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
                           <small key={id}>{locations[id].title} </small>
                         ))}
                       {q.targets
-                        .filter((point) => point.hint === hint)
+                        .filter((point) => (id ? point.objectiveId === id : point.hint === hint))
                         .map((point, j) => (
                           <button key={j} onClick={() => choose(point)}>
                             <Flag size={12} />
                             {t('Точка', 'Pin')} {j + 1}
                           </button>
                         ))}
+                      {q.status === 'active' && (
+                        <ObjectiveProgress
+                          {...{ questId: q.id, objectiveId: id, count, progress, hint, onProgress }}
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
@@ -277,12 +390,12 @@ function QuestList({ planned, kappa, quests, location, profile, onChange, choose
       <p>
         {kappa
           ? t(
-              'Один справочник для всех режимов. Условия в игре могут отличаться.',
-              'All modes share one quest list. In-game requirements may vary.',
+              'Требования Каппы зависят от режима. В справочнике могут быть не все задания.',
+              'Kappa requirements vary by mode. The catalog may be incomplete.',
             )
           : t(
-              'Логи могут быть неполными. Новый статус из игры заменит ручную отметку.',
-              'Game logs may be incomplete. New log entries override manual status updates.',
+              'Цели отмечай вручную. Статус задания обновляется отдельно по логам.',
+              'Mark objectives manually. Quest status updates separately from game logs.',
             )}
       </p>
     </>
