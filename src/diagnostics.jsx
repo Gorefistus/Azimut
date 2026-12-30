@@ -43,6 +43,14 @@ const outcomes = {
     'PNG с координатами пропущен. В момент снимка активный рейд не определён.',
     'Skipped a PNG with coordinates. No raid was detected at the time.',
   ),
+  unverified: t(
+    'Для старта нужен свежий снимок EFT. Проверь время в имени PNG и часы Windows.',
+    'Take a fresh EFT screenshot to start tracking. Check the PNG timestamp and Windows clock.',
+  ),
+  outside: t(
+    'Снимок не подтвердил старт. Координаты нулевые или за границами карты из лога.',
+    'The PNG could not confirm a start. Its coordinates are zero or outside the logged map.',
+  ),
   manual: t(
     'Координаты переданы на карту без записи маршрута. Рейд по логам не определён.',
     'Sent to the map without a route. No raid detected from logs.',
@@ -71,26 +79,53 @@ const clock = new Intl.DateTimeFormat(locale, {
 const time = (at) => (at ? clock.format(at) : '—')
 const marker = (key) => ({ timeout: t('Лимит 3 ч', '3 h timeout'), ocr: 'OCR' })[key] || key
 const mapName = (id) => locations[id]?.title || t('Не распознана', 'Unknown')
+const pair = 'GameSpawned + GameStarting'
+const provisional = (d) => d.StartSource === pair && !d.ConfirmedBy && !d.End
+const sourceName = (key) =>
+  key === 'EFT PNG' ? t('Снимок EFT (PNG)', 'EFT screenshot (PNG)') : key || '—'
 
 function raidHint(d) {
   if (access[d.LogState]) return access[d.LogState]
   if (!d.Checked) return t('Ожидание проверки логов…', 'Waiting for the log check…')
+  if (d.LoadExpired)
+    return t(
+      'С загрузки карты прошло больше 20 минут. Для старта по снимку нужна свежая запись о карте.',
+      'The map entry is over 20 minutes old. Screenshot recovery needs a recent map entry.',
+    )
+  if (d.Pending === 'unknown')
+    return t(
+      'Карта в логе не распознана. Старт по снимку недоступен.',
+      'Unknown map in the log. Screenshot recovery is unavailable.',
+    )
+  if (d.StartingAt)
+    return t(
+      'Персонаж загружается. Ждём подтверждения старта. Если ты уже в рейде, сделай снимок в EFT.',
+      'Character loading. Waiting for confirmation. If you are in the raid, take an EFT screenshot.',
+    )
+  if (provisional(d))
+    return t(
+      'Предварительный старт. Автоснимки на паузе до подтверждения. Сделай снимок в EFT.',
+      'Provisional start. Automatic screenshots are paused until confirmed. Take an EFT screenshot.',
+    )
   if (d.BadStart)
     return t(
       'Найден GameStarted, но дата или время не читаются.',
       'GameStarted found, but its timestamp could not be read.',
     )
   if (d.Pending)
-    return t('Карта загружается. Ждём GameStarted.', 'Map loading. Waiting for GameStarted.')
+    return t(
+      'Карта загружается. Если ты уже в рейде, сделай снимок в EFT.',
+      'Map loading. If you are in the raid, take an EFT screenshot.',
+    )
   if (!d.Start)
     return t(
-      'В этой сессии нет GameStarted. Если ты уже в рейде, проверь, куда EFT пишет свежий лог.',
-      'No GameStarted in this session. If in a raid, check which Logs folder EFT is updating.',
+      'Старт рейда не найден. Если ты уже в рейде, проверь, куда EFT пишет свежий лог.',
+      'No raid start detected. If in a raid, check which Logs folder EFT is updating.',
     )
   if (d.EndReason === 'timeout')
     return t(
-      'После GameStarted прошло больше 3 часов. Проверь время Windows и папку логов.',
-      'Over 3 hours since GameStarted. Check the Windows clock and Logs folder.',
+      'Со старта прошло больше 3 часов. Проверь время Windows и папку логов.',
+      'Over 3 hours since raid start. Check the Windows clock and Logs folder.',
     )
   if (d.EndReason === 'ocr')
     return t(
@@ -98,10 +133,7 @@ function raidHint(d) {
       'OCR detected a results screen. Raid tracking ended.',
     )
   if (d.End)
-    return t(
-      'Рейд завершён. Ждём новый GameStarted.',
-      'Raid ended. Waiting for the next GameStarted.',
-    )
+    return t('Рейд завершён. Ждём следующий рейд.', 'Raid ended. Waiting for the next raid.')
   if (d.Start > d.Checked + 5000)
     return t(
       'Время старта в будущем. Проверь часы и часовой пояс Windows.',
@@ -130,6 +162,7 @@ function Details({ d, folder, version, outsideAt }) {
     !!d.Start &&
     !d.End &&
     !d.Pending &&
+    !provisional(d) &&
     !d.BadStart &&
     d.Map !== 'unknown' &&
     d.Start <= d.Checked + 5000
@@ -167,7 +200,10 @@ function Details({ d, folder, version, outsideAt }) {
       'Azimut ' + version,
       'Logs · ' + d.LogState + ' · ' + time(d.Checked),
       'application.log · ' + time(d.LogModified),
-      'GameStarted · ' + time(d.Start) + ' · ' + (d.Pending || d.Map || '—'),
+      'Start · ' + time(d.Start) + ' · ' + (d.StartSource || '—') + ' · ' + (d.Map || '—'),
+      d.ConfirmedBy && 'Confirmed by · ' + d.ConfirmedBy,
+      d.Pending && 'Loading · ' + d.Pending,
+      d.StartingAt && 'Pending · ' + pair + ' · ' + time(d.StartingAt),
       'End · ' + time(d.End) + ' · ' + (d.EndReason || '—'),
       hint,
       'Screenshots · ' +
@@ -206,10 +242,14 @@ function Details({ d, folder, version, outsideAt }) {
         {d.LogFile && <code>{d.LogFile}</code>}
         <dl>
           <Reading label={t('Изменён', 'Modified')}>{time(d.LogModified)}</Reading>
-          <Reading label="GameStarted">{time(d.Start)}</Reading>
-          {(d.Pending || d.Map) && (
-            <Reading label={t('Карта', 'Map')}>{mapName(d.Pending || d.Map)}</Reading>
+          <Reading label={t('Старт рейда', 'Raid start')}>{time(d.Start)}</Reading>
+          <Reading label={t('Источник', 'Detected by')}>{sourceName(d.StartSource)}</Reading>
+          {d.ConfirmedBy && (
+            <Reading label={t('Подтверждение', 'Confirmed by')}>
+              {sourceName(d.ConfirmedBy)}
+            </Reading>
           )}
+          {d.Map && <Reading label={t('Карта', 'Map')}>{mapName(d.Map)}</Reading>}
           {!!d.End && (
             <Reading label={t('Конец рейда', 'Raid end')}>
               {time(d.End)}
@@ -217,6 +257,8 @@ function Details({ d, folder, version, outsideAt }) {
               {marker(d.EndReason)}
             </Reading>
           )}
+          {d.Pending && <Reading label={t('Загрузка', 'Loading')}>{mapName(d.Pending)}</Reading>}
+          {!!d.StartingAt && <Reading label={time(d.StartingAt)}>{pair}</Reading>}
         </dl>
       </section>
       <section>

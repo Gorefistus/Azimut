@@ -76,7 +76,10 @@ type screenshot struct {
 	name string
 }
 type Raid struct {
-	EstimatedEnd  bool `json:",omitempty"`
+	StartSource   string `json:",omitempty"`
+	ConfirmedBy   string `json:",omitempty"`
+	LoadAt        int64  `json:",omitempty"`
+	EstimatedEnd  bool   `json:",omitempty"`
 	Map           string
 	Mode          string
 	Side          string    `json:",omitempty"`
@@ -94,6 +97,10 @@ type journal struct {
 	badStart         bool
 	endReason        string
 	pending          string
+	loadAt           int64
+	spawnedAt        int64
+	startingAt       int64
+	recovered        map[int64]*Raid
 	raids            []*Raid
 	modes            []modeChange
 	seasonSelections []int64
@@ -153,6 +160,7 @@ func (j *journal) finish(at int64) {
 		r.End = at
 	}
 	j.pending = ""
+	j.loadAt, j.spawnedAt, j.startingAt = 0, 0, 0
 	j.pendingSide = ""
 	j.lobbySince = at
 }
@@ -187,7 +195,7 @@ func (j *journal) line(s string) {
 	key, _, _ := strings.Cut(msg, ":")
 	key, _, _ = strings.Cut(key, " ")
 	switch key {
-	case "GC", "Session", "scene", "TRACE-NetworkGameCreate", "GameStarted", "PrepareSelectedProfileLocally", "CompleteSelectedProfile", "SelectProfile", "SelectedProfile", "GameStopped", "GameEnded", "GameStopping":
+	case "GC", "Session", "scene", "TRACE-NetworkGameCreate", "GameSpawned", "GameStarting", "GameStarted", "PrepareSelectedProfileLocally", "CompleteSelectedProfile", "SelectProfile", "SelectedProfile", "GameStopped", "GameEnded", "GameStopping":
 	default:
 		return
 	}
@@ -204,7 +212,7 @@ func (j *journal) line(s string) {
 	case "GC":
 		// In the local logs this precedes the menu marker by several
 		// seconds. Stop input conservatively without closing the route.
-		if r := j.active(); r != nil && msg == "GC mode switched to Enabled" {
+		if r := j.active(); r != nil && at >= r.Start && msg == "GC mode switched to Enabled" {
 			r.inputStopped = true
 		}
 	case "Session":
@@ -224,6 +232,10 @@ func (j *journal) line(s string) {
 			j.modes = append(j.modes, modeChange{at, mode})
 		}
 	case "scene", "TRACE-NetworkGameCreate":
+		if strings.TrimSpace(msg) == networkStart {
+			j.startRaid(at, networkStart)
+			return
+		}
 		if strings.HasPrefix(msg, "TRACE-NetworkGameCreate profileStatus") {
 			// Compare only this client's selected and raid profiles. IDs
 			// are local to the session and never enter the stored route.
@@ -239,27 +251,37 @@ func (j *journal) line(s string) {
 		if !strings.HasPrefix(msg, "scene preset path:") && !strings.Contains(msg, "Location:") {
 			return
 		}
+		k := location(msg)
+		if r := j.active(); r != nil && r.LoadAt == at && r.Map == k {
+			return
+		}
 		if r := j.active(); r != nil {
 			r.inputStopped = true
 		}
-		k := location(msg)
+		if key == "scene" || (k != "unknown" && k != j.pending) {
+			j.spawnedAt, j.startingAt = 0, 0
+			j.pending = ""
+		}
 		if k != "unknown" || j.pending == "" {
 			j.pending = k
 		}
+		j.loadAt = at
+		// Reconnect a saved route even after its first PNG was cleaned up.
+		if prev := j.recovered[at]; prev != nil && prev.Map == j.pending && prev.Start >= at {
+			j.startRaid(prev.Start, prev.StartSource)
+			r := j.active()
+			r.ConfirmedBy, r.Side = prev.ConfirmedBy, prev.Side
+		}
+	case "GameSpawned":
+		if j.loading(at) {
+			j.spawnedAt, j.startingAt = at, 0
+		}
+	case "GameStarting":
+		if j.loading(at) && j.spawnedAt > 0 && at >= j.spawnedAt && at-j.spawnedAt <= 90000 {
+			j.startingAt = at
+		}
 	case "GameStarted":
-		j.badStart = false
-		if j.pending == "" && j.active() != nil {
-			return
-		}
-		mapID := j.pending
-		if mapID == "" {
-			mapID = "unknown"
-		}
-		run := &Raid{Map: mapID, Start: at, Mode: j.modeAt(at), Side: j.pendingSide, lobbySince: j.lobbySince}
-		j.finish(at)
-		j.endReason = ""
-		j.profilePrepared, j.resultsLoaded, j.menuAt = false, false, 0
-		j.raids = append(j.raids, run)
+		j.startRaid(at, key)
 	default:
 		if strings.Contains(key, "Profile") {
 			j.trackProfileReload(key, at)
@@ -442,7 +464,7 @@ func (t *tracker) readArchive(path string) {
 func (t *tracker) publishLogRaids() {
 	var untracked []*Raid
 	for _, r := range t.log.raids {
-		if r.End > r.Start && !r.EstimatedEnd && !r.archivable() {
+		if r.End > r.Start && !r.EstimatedEnd && !r.archivable() && !r.provisional() {
 			untracked = append(untracked, r)
 		}
 	}
@@ -540,11 +562,11 @@ func (t *tracker) restoreShots(runs []*Raid) {
 			continue
 		}
 		r := runs[i]
-		if r.Map == "unknown" || at-r.Start > maxRaidMS || r.End != 0 && at >= r.End {
+		if r.provisional() || r.Map == "unknown" || at-r.Start > maxRaidMS || r.End != 0 && at >= r.End {
 			continue
 		}
 		if p, err := parsePosition(file.Name()); err == nil {
-			if addFix(r, Fix{p, at}) && at == t.diag.PNGAt && (t.diag.PNGResult == "noRaid" || t.diag.PNGResult == "manual") {
+			if addFix(r, Fix{p, at}) && at == t.diag.PNGAt && (t.diag.PNGResult == "noRaid" || t.diag.PNGResult == "manual" || t.diag.PNGResult == "unverified") {
 				t.diag.PNGResult = "recovered"
 			}
 		}
@@ -575,6 +597,15 @@ func (t *tracker) poll(now int64) error {
 		return err
 	}
 	initial := t.lastFile == ""
+	var recovered map[int64]*Raid
+	if initial && len(t.history) > 0 {
+		recovered = make(map[int64]*Raid)
+		for _, r := range t.history {
+			if r.LoadAt > 0 && (r.StartSource == shotStart || r.StartSource == pairedStart) {
+				recovered[r.LoadAt] = r
+			}
+		}
+	}
 	previousDir, previousMenu := t.lastDir, t.log.menuAt
 	previousSeason := t.seasonStart
 	before := t.log.active()
@@ -608,7 +639,7 @@ func (t *tracker) poll(now int64) error {
 						r.End = tm.UnixMilli()
 					}
 				}
-				t.log = journal{raids: t.log.raids, sessionStart: len(t.log.raids)}
+				t.log = journal{raids: t.log.raids, sessionStart: len(t.log.raids), recovered: recovered}
 				t.push = make(map[string]*notificationReader)
 				t.seasonOffsets = make(map[string]int64)
 				t.seasonCreated = 0
@@ -625,6 +656,10 @@ func (t *tracker) poll(now int64) error {
 			t.lastFile = path
 			t.offset = offset
 			t.currentSession = true
+		}
+		t.log.recovered = nil
+		if dir == dirs[len(dirs)-1] && t.currentSession {
+			t.log.tryProvisional(now)
 		}
 		if dir == t.lastDir && len(t.log.modes) > 0 {
 			if err := t.readSeason(dir); err != nil {
@@ -843,7 +878,8 @@ func (t *tracker) run(ctx context.Context) {
 					t.emit("invalid", "Точка сохранена. Очередь очистки заполнена, снимок оставлен на диске.")
 				}
 			}
-			continue
+			// A screenshot can confirm a provisional start or open a raid.
+			// Reconcile the timer immediately, just as on a log update.
 		}
 		if plan.update(ctx, t, watching, time.Now()) {
 			timer.Stop()

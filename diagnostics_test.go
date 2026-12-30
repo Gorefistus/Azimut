@@ -40,7 +40,7 @@ func TestDiagnosticReasons(t *testing.T) {
 		t.Fatal(d)
 	}
 	shot := screenshot{Fix: Fix{At: now + 1000}}
-	if tr.handleShot(shot) || tr.snapshot().PNGResult != "noRaid" {
+	if tr.handleShot(shot) || tr.snapshot().PNGResult != "unverified" {
 		t.Fatal(tr.snapshot())
 	}
 	d = appendLines(logLine(tm, "GameStarted: online"))
@@ -125,12 +125,13 @@ func TestDiagnosticFeed(t *testing.T) {
 	write(log, base)
 	write(filepath.Join(dir, "private-image.png"), "")
 	wait(func(d TrackingDiagnostics) bool { return d.PNGResult == "filename" && d.Pending == "customs" })
-	write(filepath.Join(dir, example), "")
-	wait(func(d TrackingDiagnostics) bool { return d.PNGResult == "noRaid" })
+	oldName := at.Add(-time.Hour).Format("2006-01-02[15-04]") + example[17:]
+	write(filepath.Join(dir, oldName), "")
+	wait(func(d TrackingDiagnostics) bool { return d.PNGResult == "unverified" && d.Start == 0 })
 	write(log, base+logLine(at, "GameStarted: online"))
 	d := wait(func(d TrackingDiagnostics) bool { return d.PNGResult == "recovered" && d.LastPoint == d.PNGAt })
 	raw, err := json.Marshal(d)
-	if err != nil || strings.Contains(string(raw), "private-image") || strings.Contains(string(raw), example) || strings.Contains(string(raw), "maps/") {
+	if err != nil || strings.Contains(string(raw), "private-image") || strings.Contains(string(raw), oldName) || strings.Contains(string(raw), "maps/") {
 		t.Fatal(string(raw), err)
 	}
 }

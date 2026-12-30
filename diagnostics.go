@@ -9,12 +9,15 @@ import (
 // Snapshots contain no PNG filenames, log lines or player identifiers.
 // Only the tracker goroutine builds them. The UI polls while the section is open.
 type TrackingDiagnostics struct {
-	Checked, Since          int64
-	LogState, LogFile       string
-	LogModified             int64
-	Start, End              int64
-	Map, EndReason, Pending string
-	BadStart                bool
+	Checked, Since           int64
+	LogState, LogFile        string
+	LogModified              int64
+	Start, End               int64
+	StartSource, ConfirmedBy string
+	StartingAt               int64
+	LoadExpired              bool
+	Map, EndReason, Pending  string
+	BadStart                 bool
 	FolderCheck
 	PNGAt     int64
 	PNGResult string
@@ -61,9 +64,15 @@ func (t *tracker) snapshot() TrackingDiagnostics {
 	j := &t.log
 	d.BadStart = j.badStart
 	d.Pending = j.pending
+	d.StartingAt = j.startingAt
+	d.LoadExpired = j.loadAt > 0 && d.Checked-j.loadAt > loadWindowMS
 	if len(j.raids) > j.sessionStart {
 		r := j.raids[len(j.raids)-1]
 		d.Start, d.End, d.Map = r.Start, r.End, r.Map
+		d.StartSource, d.ConfirmedBy = r.StartSource, r.ConfirmedBy
+		if r.provisional() && r.End == 0 && d.Pending == "" {
+			d.LoadExpired = d.Checked-r.LoadAt > loadWindowMS
+		}
 		if r.End != 0 {
 			switch {
 			case r.EstimatedEnd:
@@ -104,6 +113,11 @@ func (t *tracker) handleShot(shot screenshot) bool {
 	fix := shot.Fix
 	t.diag.PNGAt = fix.At
 	saved := false
+	if r := t.log.active(); t.state == "ready" && (t.log.pending != "" || r != nil && r.provisional()) {
+		if !t.startFromShot(shot) {
+			return false
+		}
+	}
 	if r := t.log.active(); r != nil {
 		switch {
 		case fix.At < r.Start:

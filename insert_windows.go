@@ -82,7 +82,7 @@ func (s *insertSchedule) update(ctx context.Context, t *tracker, watching bool, 
 	r := t.log.active()
 	if ctx.Err() != nil || t.autoEnabled == nil || !t.autoEnabled() || t.pressInsert == nil ||
 		!watching || !t.currentSession || t.state != "ready" || r == nil || r.Map == "" || r.Map == "unknown" ||
-		r.Outcome != "" || r.inputStopped || now.UnixMilli() < r.Start || now.UnixMilli()-r.Start >= maxRaidMS {
+		r.provisional() || r.Outcome != "" || r.inputStopped || now.UnixMilli() < r.Start || now.UnixMilli()-r.Start >= maxRaidMS {
 		changed := !s.next.IsZero()
 		*s = insertSchedule{}
 		return changed

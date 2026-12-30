@@ -37,13 +37,15 @@
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.3.2
+## What's new in 1.3.3
 
-**Settings → Diagnostics** explains why a raid or screenshot was missed. Open it during a raid, take a screenshot using EFT's own key, then check the log timestamp, **GameStarted**, detected map and the last PNG result. The panel refreshes every second while open.
+**Azimut can recover a raid when EFT skips `GameStarted`.** It checks for `TRACE-NetworkGameCreate 6` and can open a provisional map after `GameSpawned` and `GameStarting`. Automatic screenshots stay paused during a provisional start.
+
+**Already in a raid?** Take a fresh screenshot using EFT's own key. If the log identifies the map and the coordinates fit, Azimut can start tracking and save that first point. Open **Settings → Diagnostics** to see **Detected by**, confirmation details and the last PNG result.
 
 Use **Copy diagnostics** to share a text summary. It excludes paths, filenames, coordinates, screenshots and raw log lines. Nothing is sent automatically. [How to read the report](docs/guide.md#live-tracking-recovery)
 
-<img src="docs/images/diagnostics.png" width="306" alt="Diagnostics showing a screenshot skipped because the log has no GameStarted entry">
+<img src="docs/images/diagnostics.png" width="306" alt="Diagnostics showing a Customs raid detected by TRACE-NetworkGameCreate 6 and a saved route point">
 
 ## Tracking and history
 

@@ -22,7 +22,16 @@
 
 ## Live tracking recovery
 
-Open **Settings → Diagnostics** while EFT is running. The panel refreshes every second. Check the application log name and modification time against the current game session. A readable log can belong to a previous session. Look for the **GameStarted** time and the detected map.
+Open **Settings → Diagnostics** while EFT is running. The panel refreshes every second. Check the application log name and modification time against the current game session. A readable log can belong to a previous session. Look for **Raid start**, **Detected by** and **Map**.
+
+| Detected by | What happened |
+| --- | --- |
+| `GameStarted` | EFT logged the usual raid start. |
+| `TRACE-NetworkGameCreate 6` | EFT logged the final network creation step after the map was identified. |
+| `GameSpawned + GameStarting` | If no other signal arrives within 25 seconds, Azimut opens the map provisionally. Automatic screenshots wait for a start marker or a fresh EFT screenshot. **Confirmed by** shows which one arrived. |
+| EFT screenshot (PNG) | A new screenshot started the route on the map identified in the log. The first point's timestamp serves as the start time, so the recorded duration can be shorter than the raid. |
+
+If you're already playing and the map is still loading in Diagnostics, use EFT's own screenshot key. Recovery needs a known map loaded within the last 20 minutes, a new PNG with a matching timestamp and nonzero coordinates inside that map's bounds. A menu return or a new game session clears the pending start. Reopening Azimut can restore a saved route even after screenshot cleanup.
 
 Take a screenshot with EFT's own screenshot key. **Detected PNG** shows the last file event, including rejected screenshots. **Latest in folder** reflects the latest file still present after cleanup. **Route point** shows the last recorded position in the most recent raid. If a valid screenshot arrived before the raid start, the panel can show when Azimut recovers it.
 
@@ -71,7 +80,7 @@ Cleanup applies only to fresh, recognized PNGs on a local fixed drive during a d
 
 **Automatic Insert** is off by default. The setting persists across restarts. Azimut only uses a standalone <kbd>Insert</kbd> binding. If it disappears or the controls file becomes unreadable, automatic input pauses. Azimut never presses a different screenshot key. On Steam, take screenshots manually. Automated key presses may violate [Steam's rules on macros](https://store.steampowered.com/subscriber_agreement/#4) and lead to account restrictions. The [map creators' terms](../public/map-terms.txt) also address automation scripts.
 
-When enabled, the first attempt follows the `GameStarted` log entry by a random 5–13 seconds. If that time has already passed, the countdown starts when you enable the feature. By default, Azimut waits 15–35 seconds between subsequent attempts. Click the × next to the countdown at the bottom of the map to turn it off.
+When enabled, the first attempt is scheduled 5–13 seconds after the detected start. Azimut waits for confirmation before scheduling any input. If that time has already passed, a fresh countdown starts when tracking is confirmed and the feature is enabled. By default, Azimut waits 15–35 seconds between subsequent attempts. Click the × next to the countdown at the bottom of the map to turn it off.
 
 Under **Settings → Screenshot interval**, enter whole seconds from 5 to 10,800 and click **Save**. Use **5** and **5** for a fixed five-second interval, or **8** and **20** to pick a new delay between eight and twenty seconds each time. Changing the range restarts a running repeat countdown. The initial delay stays at 5–13 seconds. Saving the interval leaves Automatic Insert on or off as you set it.
 

@@ -45,7 +45,7 @@ try {
       window.go = {
         main: {
           App: {
-            Version: async () => '1.3.2',
+            Version: async () => '1.3.3',
             CheckForUpdates: async () => '',
             Diagnostics: async () => window.diag,
             Start: async () => {
@@ -76,9 +76,9 @@ try {
     await diagnostics.screenshot({ path: '.work/diagnostics-' + locale + '.png' })
     await diagnostics.locator('button').click()
     const report = await page.evaluate(() => window.report)
-    assert.match(report, /^Azimut 1\.3\.2/)
+    assert.match(report, /^Azimut 1\.3\.3/)
     assert.match(report, /noRaid/)
-    assert.match(report, /GameStarted/)
+    assert.doesNotMatch(report, /GameStarted/)
     assert.doesNotMatch(report, /PrivateUser|SecretFolder|test-secret|application_000|[A-Z]:\\/i)
     await page.evaluate(() =>
       Object.assign(window.diag, {
@@ -96,6 +96,7 @@ try {
         LogState: 'ready',
         FolderState: 'ready',
         Start: Date.now() - 40000,
+        StartSource: 'TRACE-NetworkGameCreate 6',
         Map: 'customs',
         PNGResult: 'saved',
         LastPoint: window.diag.PNGAt,
@@ -103,6 +104,20 @@ try {
     )
     await has(/Рейд распознан|Raid detected/)
     await has(/записана в маршрут|saved to the route/)
+    await has(/TRACE-NetworkGameCreate 6/)
+    assert.equal(await diagnostics.evaluate((el) => el.scrollWidth > el.clientWidth), false)
+    await has(/Скопировать диагностику|Copy diagnostics/)
+    await page.mouse.move(0, 0)
+    await diagnostics.screenshot({ path: '.work/start-' + locale + '.png' })
+    await diagnostics.locator('button').click()
+    assert.match(await page.evaluate(() => window.report), /TRACE-NetworkGameCreate 6/)
+    await page.evaluate(() => (window.diag.StartSource = 'GameSpawned + GameStarting'))
+    await has(/Предварительный старт|Provisional start/)
+    await page.evaluate(() => (window.diag.ConfirmedBy = 'EFT PNG'))
+    await has(/Снимок EFT \(PNG\)|EFT screenshot \(PNG\)/)
+    await has(/Рейд распознан|Raid detected/)
+    await diagnostics.locator('button').click()
+    assert.match(await page.evaluate(() => window.report), /Confirmed by · EFT PNG/)
     await page.evaluate(() =>
       window.handlers.shot({ X: 90000, Y: 0, Z: 90000, Angle: 0, At: window.diag.PNGAt }),
     )
