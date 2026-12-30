@@ -45,7 +45,7 @@ try {
       window.go = {
         main: {
           App: {
-            Version: async () => '1.3.1',
+            Version: async () => '1.3.2',
             CheckForUpdates: async () => '',
             Diagnostics: async () => window.diag,
             Start: async () => {
@@ -76,6 +76,7 @@ try {
     await diagnostics.screenshot({ path: '.work/diagnostics-' + locale + '.png' })
     await diagnostics.locator('button').click()
     const report = await page.evaluate(() => window.report)
+    assert.match(report, /^Azimut 1\.3\.2/)
     assert.match(report, /noRaid/)
     assert.match(report, /GameStarted/)
     assert.doesNotMatch(report, /PrivateUser|SecretFolder|test-secret|application_000|[A-Z]:\\/i)

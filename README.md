@@ -37,7 +37,15 @@
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
 
-## What's new in 1.3.1
+## What's new in 1.3.2
+
+**Settings → Diagnostics** explains why a raid or screenshot was missed. Open it during a raid, take a screenshot using EFT's own key, then check the log timestamp, **GameStarted**, detected map and the last PNG result. The panel refreshes every second while open.
+
+Use **Copy diagnostics** to share a text summary. It excludes paths, filenames, coordinates, screenshots and raw log lines. Nothing is sent automatically. [How to read the report](docs/guide.md#live-tracking-recovery)
+
+<img src="docs/images/diagnostics.png" width="306" alt="Diagnostics showing a screenshot skipped because the log has no GameStarted entry">
+
+## Tracking and history
 
 - **Live tracking recovery.** Azimut checks for missed PNGs every two seconds, catches up when the raid start arrives late and follows new EFT log sessions. Screenshot cleanup runs independently of log reading.
 - **History starts at first launch.** By default, earlier raids are excluded from History, HQ stats and the heatmap. Turn off **Settings → Hide raids before first launch** to see them again. Existing installations use the profile folder's creation time as an estimate. [How the filter works](docs/guide.md#history)
