@@ -61,9 +61,34 @@ export function consumedPacking(q, objectiveId, value, marks, quests = [q]) {
   return changes
 }
 
-export function supplies(quests, collector = false) {
+// Prefer a unit that hasn't been packed. A key (including its alternatives)
+// is one requirement even when it opens a door for several quests.
+export function toHide(row, marks, all) {
+  if (all || row.locks || row.count === 1) return row
+  const part = row.parts.findLast((p) => (marks[p.id] || 0) < p.count) || row.parts.at(-1)
+  return { ...row, count: 1, parts: [{ ...part, count: 1 }] }
+}
+
+// Keep quantities per quest and map so new quests can request the same gear.
+export function updateHidden(hidden, rows, hide) {
+  const next = { ...hidden }
+  for (const row of rows) {
+    for (const ref of row.refs || []) {
+      if (hide) next[ref] = true
+      else delete next[ref]
+    }
+    for (const { ref, count } of row.parts || []) {
+      if (hide) next[ref] = (next[ref] || 0) + count
+      else delete next[ref]
+    }
+  }
+  return next
+}
+
+export function supplies(quests, collector = false, hidden = {}) {
   const groups = new Map(),
-    keys = new Map()
+    keys = new Map(),
+    skipped = new Map()
   for (const q of quests) {
     if (!q.kit || (collector ? !q.kit.collector : q.kit.collector || q.status !== 'active'))
       continue
@@ -82,19 +107,23 @@ export function supplies(quests, collector = false) {
       need.count += n.count
     }
     for (const n of local.values()) {
-      if (!groups.has(n.id)) groups.set(n.id, { ...n, parts: [], count: 0 })
-      const g = groups.get(n.id)
-      const count = n.count
-      g.parts.push({
-        id: n.packedId,
-        quest: q.title,
-        count,
-        action: [...n.kinds]
-          .map((k) => actions[k])
-          .join(t(' и ', ' and '))
-          .toLowerCase(),
-      })
-      g.count += count
+      const ref = q.id + ':' + n.id
+      // Earlier versions stored true for a fully hidden row.
+      const saved = collector ? 0 : hidden[ref]
+      const omitted = saved === true ? n.count : Math.min(n.count, saved || 0)
+      const action = [...n.kinds]
+        .map((k) => actions[k])
+        .join(t(' и ', ' and '))
+        .toLowerCase()
+      const add = (target, count) => {
+        if (!count) return
+        if (!target.has(n.id)) target.set(n.id, { ...n, parts: [], count: 0 })
+        const g = target.get(n.id)
+        g.parts.push({ id: n.packedId, ref, quest: q.title, count, action })
+        g.count += count
+      }
+      add(groups, n.count - omitted)
+      add(skipped, omitted)
     }
     for (const group of entry.keys) {
       const id =
@@ -105,14 +134,17 @@ export function supplies(quests, collector = false) {
           .map((k) => k.id)
           .sort()
           .join('+')
-      if (!keys.has(id)) keys.set(id, { ...group, id, titles: [] })
-      const row = keys.get(id)
+      const ref = q.id + ':' + id
+      const target = !collector && hidden[ref] ? skipped : keys
+      if (!target.has(id)) target.set(id, { ...group, id, titles: [], refs: [] })
+      const row = target.get(id)
+      if (!row.refs.includes(ref)) row.refs.push(ref)
       if (!row.titles.includes(q.title)) row.titles.push(q.title)
       if (!group.optional) row.optional = false
     }
   }
   const items = [...groups.values()].sort((a, b) => a.title.localeCompare(b.title, locale))
-  return { items, keys: [...keys.values()] }
+  return { items, keys: [...keys.values()], skipped: [...skipped.values()] }
 }
 export const collected = (row, marks) =>
   row.parts.reduce((n, p) => n + Math.min(p.count, marks[p.id] || 0), 0)

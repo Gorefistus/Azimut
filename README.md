@@ -17,7 +17,7 @@
 
 ![Azimut HQ showing raid stats, a heatmap and suggested maps for active quests](docs/images/headquarters.png)
 
-**Before a raid**, open **HQ → Where to go**. Maps with the most active quests appear first. Each map lists the keys and quantities of items to bring. Check them off as you pack. Your checklist stays in sync with **Quests**.
+**Before a raid**, open **HQ → Where to go**. Maps with the most active quests appear first. Each map lists the keys and quantities of items to bring. Check them off as you pack. Right-click to hide one unit or Shift + right-click to hide the whole stack. Use **Hidden** to bring it back. Your checklist stays in sync with **Quests**.
 
 **During a raid**, Azimut opens the map it detects in the game log. Take an in-game screenshot to see your position, heading and nearby landmarks. **Your position updates with each new screenshot.** A dotted line connects recorded positions in straight segments.
 
@@ -36,6 +36,12 @@
 
 > [!IMPORTANT]
 > **Recycle screenshots after saving** is on by default. To keep originals, leave both cleanup options off. **Delete screenshots permanently** is off by default and requires confirmation. It bypasses the Recycle Bin. [How screenshot cleanup works](docs/guide.md#screenshot-cleanup)
+
+## What's new in 1.4.1
+
+**Hide gear you no longer need.** In **HQ → Where to go** or **Quests → Items**, right-click to hide one item or hold Shift and right-click to hide the rest of that stack. For example, if you've packed two of four markers, one right-click changes the list to two of three. You can also right-click a key in **HQ** or **Quests → Keys**.
+
+Click **Undo** within seven seconds to reverse your last click. Open **Hidden** to restore gear later, even after restarting Azimut. Hidden quantities stay separate by map, quest and profile, so a new quest can still ask for the same item. [Packing list guide](docs/guide.md#where-to-go)
 
 ## What's new in 1.4.0
 

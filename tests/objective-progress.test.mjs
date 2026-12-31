@@ -53,7 +53,7 @@ test('marking two of three locations leaves one pin, one marker and the shared k
   assert.equal(done[0].status, 'active')
   assert.deepEqual(done[0].targets, [])
   assert.deepEqual(recommendations(done), [])
-  assert.deepEqual(supplies(done), { items: [], keys: [] })
+  assert.deepEqual(supplies(done), { items: [], keys: [], skipped: [] })
   assert.equal(recommendations(read(data))[0].items[0].count, 3)
 })
 

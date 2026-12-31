@@ -131,6 +131,48 @@
   min-height: 26px;
   border-radius: 6px;
 }
+.hiddenSupplies {
+  width: 100%;
+  min-width: 0;
+}
+.kitRows .hiddenSupplies {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.hiddenSupplies > div {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.hiddenSupplies button {
+  color: var(--soft);
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  min-height: 26px;
+  border-radius: 6px;
+}
+.hiddenSupplies button[aria-expanded] {
+  background: #ffffff09;
+}
+.hiddenSupplies button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.hiddenSupplies .quickRestore,
+.hiddenSupplies .restoreSupply {
+  color: var(--amber);
+}
+.hiddenSupplies .restoreSupply {
+  width: 100%;
+  margin-top: 3px;
+  text-align: left;
+}
+.restoreSupply span {
+  flex: 1;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .kitRow {
   gap: 10px;
   padding: 12px 0;

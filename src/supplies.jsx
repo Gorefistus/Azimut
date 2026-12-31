@@ -9,10 +9,62 @@ import {
   Package,
   ShieldCheck,
   ListChecks,
+  EyeOff,
+  Undo2,
+  ChevronDown,
 } from 'lucide-react'
 import { locations, normal } from './geo.mjs'
 import { supplies, collected, adjustItems } from './supplies.mjs'
 import './supplies.css'
+
+export const hideHint = t(
+  'ПКМ — скрыть одну штуку · Shift + ПКМ — скрыть весь остаток',
+  'Right-click to hide one · Shift + right-click to hide the whole stack',
+)
+export const hideKeyHint = t('ПКМ — скрыть ключ', 'Right-click to hide this key')
+const supplyName = (row) =>
+  row.locks ? row.locks.map((k) => k.title).join(t(' или ', ' or ')) : row.title + ' ×' + row.count
+
+export function HiddenSupplies({ rows, visibility, showMap = false }) {
+  const [open, setOpen] = useState(false)
+  const { recent, undo, restore } = visibility
+  return (
+    <div className="hiddenSupplies">
+      <div>
+        <button aria-expanded={open} onClick={() => setOpen(!open)}>
+          <EyeOff size={14} />
+          {t('Скрытые', 'Hidden')} · {rows.length}
+          <ChevronDown size={13} />
+        </button>
+        {recent && rows.some((row) => row.id === recent.id) && (
+          <button className="quickRestore" onClick={undo} title={supplyName(recent)}>
+            <Undo2 size={14} />
+            {t('Отменить', 'Undo')}
+          </button>
+        )}
+        {open && rows.length > 1 && (
+          <button onClick={() => restore(rows)}>{t('Вернуть все', 'Restore all')}</button>
+        )}
+      </div>
+      {open &&
+        rows.map((row) => (
+          <button
+            className="restoreSupply"
+            key={row.id}
+            onClick={() => restore([row])}
+            title={(row.titles || row.parts.map((p) => p.quest)).join('\n')}
+          >
+            <span>
+              {showMap && locations[row.map].title + ' · '}
+              {supplyName(row)}
+            </span>
+            <Undo2 size={14} />
+            {t('Вернуть', 'Restore')}
+          </button>
+        ))}
+    </div>
+  )
+}
 export function JournalTabs({ tab, setTab }) {
   return (
     <div className="kitTabs">
@@ -78,12 +130,16 @@ function Tick({ checked, click, label }) {
     </button>
   )
 }
-function Item({ row, marks, save }) {
+function Item({ row, marks, save, hide }) {
   const count = collected(row, marks),
     full = count === row.count
   const update = (value) => save(adjustItems(row, value))
   return (
-    <div className={'kitRow ' + (full ? 'packed' : '')}>
+    <div
+      className={'kitRow ' + (full ? 'packed' : '')}
+      onContextMenu={hide && ((event) => hide(event, row))}
+      title={hide && hideHint}
+    >
       <Tick label={row.title} checked={full} click={() => update(full ? 0 : row.count)} />
       <div>
         <strong>{row.title}</strong>
@@ -135,11 +191,15 @@ function Item({ row, marks, save }) {
     </div>
   )
 }
-function KeyGroup({ row, marks, save, locate, locked }) {
+function KeyGroup({ row, marks, save, locate, locked, hide }) {
   const label = row.locks.map((k) => k.title).join(t(' или ', ' or '))
   const packed = !!marks[row.id]
   return (
-    <div className={'kitRow ' + (packed ? 'packed' : '')}>
+    <div
+      className={'kitRow ' + (packed ? 'packed' : '')}
+      onContextMenu={(event) => hide(event, row)}
+      title={hideKeyHint}
+    >
       <Tick label={label} checked={packed} click={() => save({ [row.id]: packed ? 0 : 1 })} />
       <div className="keyBody">
         {row.locks.length > 1 && (
@@ -192,15 +252,20 @@ function KeyGroup({ row, marks, save, locate, locked }) {
     </div>
   )
 }
-export function SupplyView({ quests, tab, marks, save, location, locate, raid, home }) {
+export function SupplyView({ quests, tab, marks, save, location, locate, raid, home, visibility }) {
   const [query, search] = useState('')
   const [missing, setMissing] = useState(false)
   const [map, change] = useState(!raid && (home || tab === 'items') ? 'all' : location.id)
   const collection = tab === 'kappa'
-  const { items, keys } = useMemo(() => supplies(quests, collection), [quests, collection])
+  const { items, keys, skipped } = useMemo(
+    () => supplies(quests, collection, visibility.hidden),
+    [quests, collection, visibility.hidden],
+  )
   const isKey = tab === 'keys'
   const rows = isKey ? keys : items
-  const list = rows.filter((row) => collection || map === 'all' || row.map === map)
+  const onMap = (row) => collection || map === 'all' || row.map === map
+  const list = rows.filter(onMap)
+  const hiddenRows = skipped.filter((row) => !!row.locks === isKey && onMap(row))
   const filled = (row) => (isKey ? !!marks[row.id] : collected(row, marks) === row.count)
   const done = list.filter(filled).length
   const match = (str) => normal(str).includes(normal(query.trim()))
@@ -245,7 +310,10 @@ export function SupplyView({ quests, tab, marks, save, location, locate, raid, h
         </button>
       </div>
       <div className="questRows kitRows">
-        {!shown.length && (
+        {hiddenRows.length > 0 && (
+          <HiddenSupplies rows={hiddenRows} visibility={visibility} showMap={map === 'all'} />
+        )}
+        {!shown.length && (list.length > 0 || !hiddenRows.length) && (
           <p>
             {query
               ? t('Ничего не найдено', 'No matches')
@@ -267,10 +335,15 @@ export function SupplyView({ quests, tab, marks, save, location, locate, raid, h
             <KeyGroup
               key={row.id}
               {...{ row, marks, save, locate }}
+              hide={visibility.hide}
               locked={!!raid && row.map !== raid.Map}
             />
           ) : (
-            <Item key={row.id} {...{ row, marks, save }} />
+            <Item
+              key={row.id}
+              {...{ row, marks, save }}
+              hide={collection ? undefined : visibility.hide}
+            />
           ),
         )}
       </div>
@@ -286,7 +359,11 @@ export function SupplyView({ quests, tab, marks, save, location, locate, raid, h
                 'Только для закладки, маркировки и использования в рейде.',
                 'Only items to stash, mark targets or use in a raid.',
               )}{' '}
-        {t('Отметки ставятся вручную.', 'Check items off manually.')}
+        {collection
+          ? t('Отметки ставятся вручную.', 'Check items off manually.')
+          : isKey
+            ? hideKeyHint
+            : hideHint}
       </p>
     </>
   )

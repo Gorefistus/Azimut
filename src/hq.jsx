@@ -24,6 +24,7 @@ import { periods } from './hq.mjs'
 import { RoutePreview } from './map.jsx'
 import { raidStats } from './report.mjs'
 import { adjustItems, collected } from './supplies.mjs'
+import { HiddenSupplies, hideHint, hideKeyHint } from './supplies.jsx'
 import { CombatTotals } from './ocr.jsx'
 import './hq.css'
 
@@ -111,8 +112,8 @@ export function HeatPanel({ kind, setKind, period, setPeriod, points, hide }) {
     </div>
   )
 }
-function PackingList({ items, keys, marks, savePacking }) {
-  if (!items.length && !keys.length) return null
+function PackingList({ items, keys, skipped, marks, savePacking, visibility }) {
+  if (!items.length && !keys.length && !skipped.length) return null
   return (
     <div className="hqPacking">
       {items.map((row) => {
@@ -123,10 +124,13 @@ function PackingList({ items, keys, marks, savePacking }) {
             key={row.id}
             className="hqItem"
             aria-pressed={full}
-            title={[...row.parts.map((p) => p.quest + ' × ' + p.count), ...(row.options || [])].join(
-              '\n',
-            )}
+            title={[
+              ...row.parts.map((p) => p.quest + ' × ' + p.count),
+              ...(row.options || []),
+              hideHint,
+            ].join('\n')}
             onClick={() => savePacking(adjustItems(row, full ? 0 : row.count))}
+            onContextMenu={(event) => visibility.hide(event, row)}
           >
             {full ? <Check size={14} /> : <Package size={14} />}
             {row.title}
@@ -139,7 +143,8 @@ function PackingList({ items, keys, marks, savePacking }) {
           key={row.id}
           className="hqKey"
           aria-pressed={!!marks[row.id]}
-          title={row.titles.join('\n')}
+          title={[...row.titles, hideKeyHint].join('\n')}
+          onContextMenu={(event) => visibility.hide(event, row)}
           onClick={() => savePacking({ [row.id]: marks[row.id] ? 0 : 1 })}
         >
           {marks[row.id] ? <Check size={14} /> : <KeyRound size={14} />}
@@ -147,12 +152,14 @@ function PackingList({ items, keys, marks, savePacking }) {
           {row.optional ? t(' · по желанию', ' · optional') : ''}
         </button>
       ))}
+      {skipped.length > 0 && <HiddenSupplies rows={skipped} visibility={visibility} />}
     </div>
   )
 }
 export function Headquarters({
   marks,
   savePacking,
+  visibility,
   stats,
   ranks,
   activeCount,
@@ -253,7 +260,7 @@ export function Headquarters({
             hint={t('Маршрутов от 2 точек · ', 'Routes with 2+ points · ') + routes}
           />
         </div>
-        <CombatTotals runs={runs}/>
+        <CombatTotals runs={runs} />
         <div className="hqMiddle">
           <div className="hqCard heatCard">
             <div className="hqTitle">
@@ -310,15 +317,21 @@ export function Headquarters({
             </div>
             {ranks.length ? (
               <div className="hqRanks">
-                {ranks.map(({ map, titles, items, keys }) => (
+                {ranks.map(({ map, titles, items, keys, skipped }) => (
                   <div key={map} className="hqRank" data-map={map}>
-                    <button className="hqRankOpen" onClick={() => plan(map)} title={titles.join('\n')}>
+                    <button
+                      className="hqRankOpen"
+                      onClick={() => plan(map)}
+                      title={titles.join('\n')}
+                    >
                       <div>
                         <strong>{locations[map].title}</strong>
                         <i>
-                          <b style={{ width: (titles.length / ranks[0].titles.length) * 100 + '%' }} />
+                          <b
+                            style={{ width: (titles.length / ranks[0].titles.length) * 100 + '%' }}
+                          />
                         </i>
-                        {!items.length && !keys.length && (
+                        {!items.length && !keys.length && !skipped.length && (
                           <small>{t('Брать ничего не нужно', 'Nothing to bring')}</small>
                         )}
                         <span>{titles.length}</span>
@@ -326,7 +339,7 @@ export function Headquarters({
                       </div>
                       <small>{titles.join(' · ')}</small>
                     </button>
-                    <PackingList {...{ items, keys, marks, savePacking }} />
+                    <PackingList {...{ items, keys, skipped, marks, savePacking, visibility }} />
                   </div>
                 ))}
               </div>
@@ -351,8 +364,8 @@ export function Headquarters({
             {ranks.length > 0 && (
               <div className="hqNote">
                 {t(
-                  'Нажми на предмет или ключ, чтобы отметить его как взятый.',
-                  'Click an item or key to mark it as packed.',
+                  'ЛКМ — взято · ПКМ — скрыть 1 шт. · Shift + ПКМ — весь остаток',
+                  'Click to pack · Right-click to hide one · Shift + right-click to hide the stack',
                 )}
               </div>
             )}
@@ -364,7 +377,9 @@ export function Headquarters({
             {t('Последние рейды', 'Recent raids')}
             {runs.length > 4 && (
               <button onClick={() => setMore(!more)}>
-                {more ? t('Свернуть', 'Show less') : t('Все рейды · ', 'All raids · ') + runs.length}
+                {more
+                  ? t('Свернуть', 'Show less')
+                  : t('Все рейды · ', 'All raids · ') + runs.length}
                 <ChevronRight size={15} />
               </button>
             )}
@@ -388,7 +403,9 @@ export function Headquarters({
                     minute: '2-digit',
                   })}
                 </time>
-                <strong>{locations[r.Map]?.title || t('Локация неизвестна', 'Unknown location')}</strong>
+                <strong>
+                  {locations[r.Map]?.title || t('Локация неизвестна', 'Unknown location')}
+                </strong>
                 <span>{roles[r.Side] || '—'}</span>
                 <span>
                   <Timer size={14} />
@@ -406,7 +423,9 @@ export function Headquarters({
               </button>
             )
           })}
-          {runs.slice(0, more ? undefined : 4).some((r) => r.DefaultOutcome && !results[r.Start]) && (
+          {runs
+            .slice(0, more ? undefined : 4)
+            .some((r) => r.DefaultOutcome && !results[r.Start]) && (
             <div className="hqNote">
               {t(
                 '* Исход по умолчанию. Открой рейд, чтобы изменить его.',

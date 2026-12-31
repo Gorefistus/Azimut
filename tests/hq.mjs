@@ -135,12 +135,14 @@ try {
   await p.getByText('В штаб', { exact: true }).click()
   await hq.waitFor()
   const catalog = questsFor({}, 'customs')
-  const active = ['Мелочь, а приятно', 'Устойчивый сигнал', 'Проверка на вшивость'].map((title) => ({
-    ID: catalog.find((q) => q.title === title).id,
-    Mode: example.Mode,
-    At: Date.now(),
-    Status: 'active',
-  }))
+  const active = ['Мелочь, а приятно', 'Устойчивый сигнал', 'Проверка на вшивость'].map(
+    (title) => ({
+      ID: catalog.find((q) => q.title === title).id,
+      Mode: example.Mode,
+      At: Date.now(),
+      Status: 'active',
+    }),
+  )
   await p.evaluate((q) => window.handlers.quests(q), active)
   const marker = hq.locator('[data-map="woods"] .hqItem').filter({ hasText: 'MS2000' })
   const key = hq.locator('[data-map="customs"] .hqKey').filter({ hasText: 'Ключ от спецтехники' })
@@ -148,6 +150,34 @@ try {
   await key.click()
   assert.equal(await marker.getAttribute('aria-pressed'), 'true')
   assert.equal(await key.getAttribute('aria-pressed'), 'true')
+  const woods = hq.locator('[data-map="woods"]')
+  const customs = hq.locator('[data-map="customs"]')
+  await marker.click({ button: 'right' })
+  assert.match(await marker.innerText(), /×3/)
+  assert.equal(await marker.getAttribute('aria-pressed'), 'true')
+  await marker.click({ button: 'right' })
+  assert.match(await marker.innerText(), /×2/)
+  await woods.getByRole('button', { name: 'Отменить' }).click()
+  assert.match(await marker.innerText(), /×3/)
+  await marker.click({ button: 'right', modifiers: ['Shift'] })
+  assert.equal(await marker.count(), 0)
+  await woods.getByRole('button', { name: 'Отменить' }).click()
+  assert.match(await marker.innerText(), /×3/)
+  assert.equal(await marker.getAttribute('aria-pressed'), 'true')
+  await marker.click({ button: 'right', modifiers: ['Shift'] })
+  await key.click({ button: 'right' })
+  await p.reload()
+  await hq.waitFor()
+  await p.evaluate((q) => window.handlers.quests(q), active)
+  await woods.getByText('Скрытые · 1').click()
+  await customs.getByText('Скрытые · 1').click()
+  assert.equal(await marker.count(), 0)
+  assert.equal(await key.count(), 0)
+  assert.equal(await hq.locator('.quickRestore').count(), 0)
+  await hq.locator('.hqPlans').screenshot({ path: '.work/hq-restore.png' })
+  await woods.locator('.restoreSupply').filter({ hasText: 'MS2000' }).click()
+  assert.match(await marker.innerText(), /×4/)
+  assert.equal(await marker.getAttribute('aria-pressed'), 'true')
   await p.getByTitle('Открыть карту').click()
   await p.getByTitle('Задания', { exact: true }).click()
   const panel = p.locator('.questPanel')
@@ -157,6 +187,10 @@ try {
   ]) {
     await panel.getByRole('button', { name: tab, exact: true }).click()
     await panel.locator('.kitMap select').selectOption('all')
+    if (tab === 'Ключи') {
+      await panel.getByText('Скрытые · 1').click()
+      await panel.locator('.restoreSupply').filter({ hasText: title }).click()
+    }
     const tick = panel.locator('.kitRow').filter({ hasText: title }).locator('.kitTick')
     assert.equal(await tick.getAttribute('aria-checked'), 'true')
     await tick.click()

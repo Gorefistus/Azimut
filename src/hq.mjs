@@ -15,23 +15,25 @@ export function questMaps(q) {
   return maps
 }
 
-export function recommendations(quests) {
+export function recommendations(quests, hidden) {
   const ranks = new Map()
   for (const q of quests) {
     if (q.status !== 'active') continue
     for (const map of questMaps(q)) {
       if (!locations[map]) continue
-      if (!ranks.has(map)) ranks.set(map, { map, titles: [], items: [], keys: [] })
+      if (!ranks.has(map)) ranks.set(map, { map, titles: [], items: [], keys: [], skipped: [] })
       ranks.get(map).titles.push(q.title)
     }
   }
-  const { items, keys } = supplies(quests)
+  const { items, keys, skipped } = supplies(quests, false, hidden)
   for (const item of items) ranks.get(item.map)?.items.push(item)
   for (const key of keys) ranks.get(key.map)?.keys.push(key)
+  for (const row of skipped) ranks.get(row.map)?.skipped.push(row)
+  const hasKit = (r) => Number(!!(r.items.length || r.keys.length || r.skipped.length))
   return [...ranks.values()].sort(
     (a, b) =>
       b.titles.length - a.titles.length ||
-      Number(!!(b.items.length || b.keys.length)) - Number(!!(a.items.length || a.keys.length)) ||
+      hasKit(b) - hasKit(a) ||
       locations[a.map].title.localeCompare(locations[b.map].title, locale),
   )
 }

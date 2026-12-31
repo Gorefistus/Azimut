@@ -60,7 +60,7 @@ import { Headquarters, HeatPanel } from './hq.jsx'
 import './report.css'
 import { mergeChanges, modes, questsFor, withCallouts, nearest, startSeason } from './journal.mjs'
 import { DisplayOptions, Profile, QuestPanel, Nearby } from './journal.jsx'
-import { consumedPacking, proximity } from './supplies.mjs'
+import { consumedPacking, proximity, toHide, updateHidden } from './supplies.mjs'
 import otherPoints from './other-points.json'
 import customs from './points.json'
 import { level, normal, fits, locations, floorName } from './geo.mjs'
@@ -297,6 +297,8 @@ function App() {
   const [filters, setFilters] = useStored('layers-v2', initial)
   const [book, setBook] = useStored('quests-v1', {})
   const [packing, setPacking] = useStored('quest-packing-v1', {})
+  const [hiddenByProfile, setHiddenByProfile] = useStored('quest-hidden-supplies-v1', {})
+  const [lastHidden, setLastHidden] = useState(null)
   const [objectiveProgress, saveObjectives] = useStored('quest-objectives-v1', {})
   const [autoCatalogs, setAutoCatalogs] = useStored('quest-auto-update', true)
   const [modeChoice, setModeChoice] = useStored('mode-choice', 'auto')
@@ -371,6 +373,32 @@ function App() {
   const catalogs = useCatalogs(native, mode, !!raid, autoCatalogs)
   const packingId = mode === 'PvpSeason' ? mode + '-' + (book.seasonStart || 0) : mode
   const marks = packing[packingId] || {}
+  const hidden = hiddenByProfile[packingId]
+  useEffect(() => {
+    if (!lastHidden) return
+    const timer = setTimeout(() => setLastHidden(null), 7000)
+    return () => clearTimeout(timer)
+  }, [lastHidden])
+  const changeHidden = (rows, hide) => {
+    setHiddenByProfile((prev) => ({
+      ...prev,
+      [packingId]: updateHidden(prev[packingId], rows, hide),
+    }))
+    setLastHidden(hide ? { profile: packingId, row: rows[0], previous: hidden } : null)
+  }
+  const visibility = {
+    hidden,
+    recent: lastHidden?.profile === packingId ? lastHidden.row : null,
+    undo: () => {
+      setHiddenByProfile((prev) => ({ ...prev, [packingId]: lastHidden.previous }))
+      setLastHidden(null)
+    },
+    hide: (event, row) => {
+      event.preventDefault()
+      changeHidden([toHide(row, marks, event.shiftKey)], true)
+    },
+    restore: (rows) => changeHidden(rows, false),
+  }
   const savePacking = (changes) =>
     setPacking((prev) => ({ ...prev, [packingId]: { ...prev[packingId], ...changes } }))
   const progress = objectiveProgress[packingId]
@@ -438,7 +466,7 @@ function App() {
     () => dashboard(history, logRaids, resultsByRaid, mode, period, midnight),
     [history, logRaids, resultsByRaid, mode, period, midnight],
   )
-  const ranks = useMemo(() => recommendations(quests), [quests])
+  const ranks = useMemo(() => recommendations(quests, hidden), [quests, hidden])
   const heatPoints = stats.byMap.get(mapId)?.[kind] || emptyPoints
   const [follow, setFollow] = useState(false)
   const [full, setFull] = useState(false)
@@ -927,6 +955,7 @@ function App() {
         {home && (
           <Headquarters
             marks={marks}
+            visibility={visibility}
             savePacking={savePacking}
             {...{
               stats,
@@ -1049,7 +1078,7 @@ function App() {
           <QuestPanel
             key={packingId + panel}
             onProgress={onProgress}
-            {...{ marks, raid, home }}
+            {...{ marks, raid, home, visibility }}
             save={savePacking}
             locate={locateLock}
             planned={panel === 'plan'}

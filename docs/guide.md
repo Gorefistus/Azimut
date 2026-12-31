@@ -105,6 +105,8 @@ Azimut ranks maps by the number of active quests with known destinations. A ques
 
 Check off items and keys under each map as you pack. Quantities show how many to bring. Checkmarks sync with **Items** and **Keys**. If you've packed only part of a stack, enter the exact count under **Items**.
 
+In **Where to go**, **Items** or **Keys**, right-click to hide one unit or key. Hold **Shift** and right-click to hide the remaining quantity in that row. Click **Undo** within seven seconds to reverse the last click or open **Hidden** to restore the full hidden quantity later. Hiding keeps your packed quantities and quest progress intact. It applies to the current map, quests and game profile. If a new quest needs the same item, its quantity appears separately.
+
 ## Profiles
 
 The mode selector next to the PMC and Scav filters defaults to **Auto**. Azimut reads `Session mode` from the game log and tracks PvE, PvP and seasonal PvP separately. During a raid, the logged mode takes priority. Between raids, select any profile. History shows that profile's routes along with older routes that lack a mode.
